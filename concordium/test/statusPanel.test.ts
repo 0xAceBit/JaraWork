@@ -23,7 +23,7 @@ async function run(replies: Record<string, Reply[]>): Promise<{ health: El; net:
   const classesSeen: string[] = []
   const calls: Record<string, number> = {}
   const sandbox = {
-    document: { getElementById: (id: string): El => els[id] as El },
+    document: { getElementById: (id: string): El => els[id] },
     fetch: (url: string): Promise<{ ok: boolean; json: () => Promise<unknown> }> => {
       const list = replies[url] ?? ['fail']
       const n = calls[url] ?? 0
@@ -41,11 +41,11 @@ async function run(replies: Record<string, Reply[]>): Promise<{ health: El; net:
     Promise,
     String,
   }
-  const original = els['d-health'] as El
+  const original = els['d-health']
   let current = original.className
   Object.defineProperty(original, 'className', { get: () => current, set: (v: string) => { current = v; classesSeen.push(v) } })
   await (vm.runInNewContext(statusScript, sandbox) as Promise<void>)
-  return { health: els['v-health'] as El, net: els['v-net'] as El, block: els['v-block'] as El, classesSeen }
+  return { health: els['v-health'], net: els['v-net'], block: els['v-block'], classesSeen }
 }
 
 const OK = (body: unknown): Reply => ({ ok: true, body })
