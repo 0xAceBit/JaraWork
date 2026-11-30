@@ -39,7 +39,7 @@
     .row:last-child { border-bottom: 0; }
     .row span:first-child { color: var(--muted); }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c9b9a4; margin-right: 8px; }
-    .dot.ok { background: #1fa45a; } .dot.bad { background: #d33; }
+    .dot.ok { background: #1fa45a; } .dot.bad { background: #d33; } .dot.warn { background: #e0a020; }
     a { color: var(--amber); font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }
     .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #fde7cf; color: #a24f06; margin-right: 6px; }
     .small { font-size: 13.5px; color: var(--muted); margin: 0 0 12px; }
@@ -128,21 +128,40 @@
   <script>
     (async function () {
       var set = function (id, text) { document.getElementById(id).textContent = text; };
-      try {
-        var h = await (await fetch('/health')).json();
-        document.getElementById('d-health').className = 'dot ok';
+      var dot = function (cls) { document.getElementById('d-health').className = 'dot ' + cls; };
+      var sleep = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+      var TRIES = 4;
+      // A free-tier host can take about a minute to wake, so one failed request must not be reported as "down".
+      async function getJson(url, onRetry) {
+        for (var i = 0; i < TRIES; i += 1) {
+          var timer = null;
+          try {
+            var controller = new AbortController();
+            timer = setTimeout(function () { controller.abort(); }, 20000);
+            var res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+            clearTimeout(timer);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return await res.json();
+          } catch (e) {
+            if (timer !== null) clearTimeout(timer);
+            if (i < TRIES - 1) { onRetry(); await sleep(3000 * (i + 1)); }
+          }
+        }
+        return null;
+      }
+      var waking = function () { dot('warn'); set('v-health', 'Waking up, retrying...'); };
+      var results = await Promise.all([getJson('/health', waking), getJson('/chain', waking)]);
+      var health = results[0], chain = results[1];
+      // If either answer arrives, the service is reachable, whatever the other one did.
+      if (health !== null || chain !== null) {
+        dot('ok');
         set('v-health', 'Running');
-        set('v-net', String(h.network || 'testnet'));
-      } catch (e) {
-        document.getElementById('d-health').className = 'dot bad';
+        set('v-net', String((health && health.network) || (chain && chain.network) || 'testnet'));
+      } else {
+        dot('bad');
         set('v-health', 'Unreachable');
       }
-      try {
-        var c = await (await fetch('/chain')).json();
-        set('v-block', String(c.lastFinalizedBlockHeight || c.height || c.block || 'unknown'));
-      } catch (e) {
-        set('v-block', 'unavailable');
-      }
+      set('v-block', chain ? String(chain.lastFinalizedBlockHeight || chain.height || chain.block || 'unknown') : 'unavailable');
     })();
   </script>
   <script>
