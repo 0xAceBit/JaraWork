@@ -1,0 +1,30 @@
+{"at":"2026-11-07T07:47:38.008Z","event":"PASS","what":"payer key belongs to 3HKu4eSXZBTeCmf6XV51EQ1HuBe3tDNDo1TbDcEBzPgYrRHg1V","derivedPublicKey":"a5191c351bc88cc6f9d5721f4f026b0150eb975900e34edab3b4cbcf5563b8a3","onChainPublicKeys":["a5191c351bc88cc6f9d5721f4f026b0150eb975900e34edab3b4cbcf5563b8a3"]}
+{"at":"2026-11-07T07:47:38.173Z","event":"PASS","what":"sponsor key belongs to 3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc","derivedPublicKey":"24484dc1be4fc2673bc58f7b0d66509812a1de287c02498045d00d34be2a113a","onChainPublicKeys":["24484dc1be4fc2673bc58f7b0d66509812a1de287c02498045d00d34be2a113a"]}
+{"at":"2026-11-07T07:47:39.054Z","event":"x402.ready","enabled":true,"network":"ccd:4221332d34e1694168c2a0c0b3fd0f27","asset":"CCD","priceMicroCcd":"6000000","payTo":"47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk","payToSource":"registry agentWallet read from chain","sponsor":"3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc","payments":0}
+{"at":"2026-11-07T07:47:39.569Z","event":"balances.before","payer":"20000000000","payee":"18435318871","sponsor":"1500000000"}
+{"at":"2026-11-07T07:47:39.618Z","event":"buyer.refused","reason":"amount 6000000 is above the per-payment cap 1000000"}
+{"at":"2026-11-07T07:47:39.619Z","event":"PASS","what":"buyer refuses: price above the per-payment cap","detail":"amount 6000000 is above the per-payment cap 1000000"}
+{"at":"2026-11-07T07:47:39.950Z","event":"buyer.refused","reason":"server asks to be paid at 47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk but the registry says 3dt3UMPzRASZndjmKpSWgCP2HhmoxZrgs8FDPtZjNHZzj13hhB"}
+{"at":"2026-11-07T07:47:39.950Z","event":"PASS","what":"buyer refuses: server payee differs from the registry wallet","detail":"server asks to be paid at 47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk but the registry says 3dt3UMPzRASZndjmKpSWgCP2HhmoxZrgs8FDPtZjNHZzj13hhB"}
+{"at":"2026-11-07T07:47:39.962Z","event":"buyer.refused","reason":"fee payer 3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc is not the allowed sponsor"}
+{"at":"2026-11-07T07:47:39.962Z","event":"PASS","what":"buyer refuses: fee payer is not the allowed sponsor","detail":"fee payer 3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc is not the allowed sponsor"}
+{"at":"2026-11-07T07:47:40.459Z","event":"PASS","what":"no money moved during the refusals","detail":""}
+{"at":"2026-11-07T07:47:40.772Z","event":"buyer.approved","terms":{"scheme":"exact","network":"ccd:4221332d34e1694168c2a0c0b3fd0f27","amount":"6000000","asset":"CCD","payTo":"47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk","maxTimeoutSeconds":60,"extra":{"feePayer":"3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc"}}}
+{"at":"2026-11-07T07:47:41.115Z","event":"FAIL","what":"paid call 1: verdict returned after settlement","detail":null}
+{"at":"2026-11-07T07:47:41.115Z","event":"FAIL","what":"ledger holds one settled payment","detail":""}
+{"at":"2026-11-07T07:47:41.422Z","event":"buyer.approved","terms":{"scheme":"exact","network":"ccd:4221332d34e1694168c2a0c0b3fd0f27","amount":"6000000","asset":"CCD","payTo":"47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk","maxTimeoutSeconds":60,"extra":{"feePayer":"3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc"}}}
+{"at":"2026-11-07T07:47:41.770Z","event":"x402.refused","requestId":"pay_5cdfb37190f70f2ebbe82585b7ba4092","payer":"","why":"in_flight"}
+{"at":"2026-11-07T07:47:41.772Z","event":"PASS","what":"retry returns the stored verdict","detail":""}
+{"at":"2026-11-07T07:47:41.772Z","event":"PASS","what":"retry created no second payment","detail":""}
+{"at":"2026-11-07T07:47:42.084Z","event":"buyer.approved","terms":{"scheme":"exact","network":"ccd:4221332d34e1694168c2a0c0b3fd0f27","amount":"6000000","asset":"CCD","payTo":"47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk","maxTimeoutSeconds":60,"extra":{"feePayer":"3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc"}}}
+{"at":"2026-11-07T07:47:42.415Z","event":"FAIL","what":"paid call 2 settled","detail":null}
+{"at":"2026-11-07T07:47:42.727Z","event":"buyer.approved","terms":{"scheme":"exact","network":"ccd:4221332d34e1694168c2a0c0b3fd0f27","amount":"6000000","asset":"CCD","payTo":"47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk","maxTimeoutSeconds":60,"extra":{"feePayer":"3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc"}}}
+{"at":"2026-11-07T07:47:43.054Z","event":"x402.refused","requestId":"pay_0b316af31146ba7a56f1f539ff5d192c","payer":"","why":"PAYLOAD_REPLAYED"}
+{"at":"2026-11-07T07:47:43.055Z","event":"PASS","what":"third payment refused by the payer daily cap, nothing charged","detail":true}
+{"at":"2026-11-07T07:47:43.209Z","event":"x402.refused","requestId":"pay_513eeba4a72588bd01a19e522fe6f77a","payer":"","why":"PAYLOAD_REPLAYED"}
+{"at":"2026-11-07T07:47:43.211Z","event":"PASS","what":"replayed signed payment gets no verdict and no new payment","detail":""}
+{"at":"2026-11-07T07:47:43.701Z","event":"accounting.summary","payments":[],"totals":{"buyerPaidMicro":"0","sponsorFeesMicro":"0","payerBalanceChange":"0","sponsorBalanceChange":"0"}}
+{"at":"2026-11-07T07:47:43.701Z","event":"FAIL","what":"every payment reconciles: summary cost equals the sponsor balance change","detail":[]}
+{"at":"2026-11-07T07:47:43.701Z","event":"FAIL","what":"the buyer paid exactly the price and no fee","detail":""}
+{"at":"2026-11-07T07:47:43.701Z","event":"FAIL","what":"the sponsor paid the fees","detail":""}
+{"at":"2026-11-07T07:47:43.702Z","event":"done","failures":6,"logFile":"/home/user/app/concordium/trajectory/x402/e2e-2026-11-07T07-47-37-762Z.log","network":"testnet"}
