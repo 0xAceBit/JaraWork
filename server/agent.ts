@@ -18,6 +18,8 @@ import { encodeFunctionData, keccak256, toHex } from 'viem'
 import webpush from 'web-push'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, extname } from 'node:path'
+import { createProofGate } from './proofGate'
+import { createRpcClient, expectedChainId, rpcUrlsFor } from './rpc'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -37,6 +39,20 @@ const POLL_MS = parseInt(process.env.AGENT_POLL_MS ?? '60000', 10)
 // In production (Render), PORT is the public port. In dev, agent runs on 3001.
 const PORT    = parseInt(process.env.PORT ?? process.env.AGENT_PORT ?? '3001', 10)
 const IS_PROD = !!process.env.PORT  // Render always sets PORT; local dev doesn't
+
+// Proof gate (SHADOW MODE ONLY). Off unless PROOF_GATE_MODE=shadow AND an address and secret are set.
+// It asks the Concordium proof validator about each delivered order and records the answer for display.
+// It cannot change when or whether an order is released, refunded or paid: see server/proofGate.ts.
+const PROOF_GATE_MODE_RAW = (process.env.PROOF_GATE_MODE ?? 'off').trim().toLowerCase()
+if (PROOF_GATE_MODE_RAW !== 'off' && PROOF_GATE_MODE_RAW !== 'shadow') {
+  console.warn(`[Agent] PROOF_GATE_MODE must be "off" or "shadow" (got "${PROOF_GATE_MODE_RAW.slice(0, 20)}"). Treating it as off.`)
+}
+const proofGate = createProofGate({
+  mode: PROOF_GATE_MODE_RAW === 'shadow' ? 'shadow' : 'off',
+  url: (process.env.PROOF_GATE_URL ?? '').trim().replace(/\/+$/, ''),
+  secret: process.env.PROOF_GATE_SECRET ?? '',
+  log: (message) => console.log(`[Agent] [Proof] ${message}`),
+})
 
 // Static file serving (production only — dev uses Vite)
 const DIST_DIR = join(process.cwd(), 'dist')
@@ -89,24 +105,33 @@ if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
   webpush.setVapidDetails(VAPID_EMAIL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
 }
 
-// ─── RPC URL (proxy-first, registry-fallback) ─────────────────────────────────
+// ─── RPC: network-aware, with failover and a self-check ──────────────────────
+// The addresses follow AGENT_BLOCKCHAIN: ARC (the default) is mainnet, ARC-TESTNET is the testnet.
+// (This used to be hardcoded to the testnet, so a mainnet agent read an empty chain and did nothing.)
+// Before any automatic release or refund the agent proves it is on the right chain: see ensureChain() and server/rpc.ts.
 
-const _rpcProxyChains = (process.env.RPC_PROXY_CHAINS ?? '').split(',').map(s => s.trim())
-const _rpcUrl = (process.env.RPC_PROXY_BASE_URL && _rpcProxyChains.includes('Arc_Testnet'))
-  ? `${process.env.RPC_PROXY_BASE_URL}/api/rpc/Arc_Testnet?_rpc_token=${process.env.RPC_PROXY_TOKEN}`
-  : (() => {
-      // Fallback: read the Arc Testnet RPC URL from the onchain-facts registry at runtime.
-      // We do a dynamic require here (server-side only) to avoid a circular dep with vite/browser modules.
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { requireChain } = require('../src/onchain-facts.ts') as typeof import('../src/onchain-facts')
-        const url = requireChain(5042002).rpcUrls[0]
-        console.warn('[Agent] RPC proxy not available for Arc_Testnet — using public RPC from onchain-facts registry (rate limits unknown).')
-        return url
-      } catch {
-        throw new Error('Could not resolve Arc Testnet RPC URL. Set RPC_PROXY_BASE_URL and RPC_PROXY_CHAINS=Arc_Testnet in .env.')
-      }
-    })()
+/** Only used when AGENT_BLOCKCHAIN=ARC-TESTNET. */
+function resolveTestnetRpcUrl(): string {
+  const chains = (process.env.RPC_PROXY_CHAINS ?? '').split(',').map(s => s.trim())
+  if (process.env.RPC_PROXY_BASE_URL && chains.includes('Arc_Testnet')) {
+    return `${process.env.RPC_PROXY_BASE_URL}/api/rpc/Arc_Testnet?_rpc_token=${process.env.RPC_PROXY_TOKEN}`
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { requireChain } = require('../src/onchain-facts.ts') as typeof import('../src/onchain-facts')
+    const url = requireChain(5042002).rpcUrls[0]
+    console.warn('[Agent] RPC proxy not available for Arc_Testnet — using public RPC from onchain-facts registry (rate limits unknown).')
+    return url
+  } catch {
+    throw new Error('Could not resolve Arc Testnet RPC URL. Set RPC_PROXY_BASE_URL and RPC_PROXY_CHAINS=Arc_Testnet in .env.')
+  }
+}
+
+const rpc = createRpcClient({
+  urls: rpcUrlsFor(BLOCKCHAIN, process.env.AGENT_RPC_URL, resolveTestnetRpcUrl),
+  expectedChainId: expectedChainId(BLOCKCHAIN),
+  log: (message) => console.warn(`[Agent] ${message}`),
+})
 
 // USDC address must be provided via VITE_USDC_ADDRESS in .env; it is a public on-chain value.
 if (!USDC_ADDRESS) {
@@ -391,14 +416,7 @@ async function callEscrow(abiSig: string, params: string[]): Promise<string> {
 // ─── On-chain readers (raw JSON-RPC) ─────────────────────────────────────────
 
 async function rpcCall(method: string, params: unknown[]): Promise<unknown> {
-  const res = await fetch(_rpcUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  })
-  const json = await res.json() as { result?: unknown; error?: { message: string } }
-  if (json.error) throw new Error(`RPC error: ${json.error.message}`)
-  return json.result
+  return rpc.call(method, params)
 }
 
 async function readOrderKeys(funcSig: string): Promise<string[]> {
@@ -417,7 +435,7 @@ async function readOrderKeys(funcSig: string): Promise<string[]> {
   return keys
 }
 
-interface OrderFields { status: number; createdAt: bigint; claimedAt: bigint; completedAt: bigint; amount: bigint }
+interface OrderFields { status: number; createdAt: bigint; claimedAt: bigint; completedAt: bigint; amount: bigint; deliveryProof: string }
 
 async function readOrderFields(key: string): Promise<OrderFields | null> {
   if (!CONTRACT_ADDRESS) return null
@@ -452,6 +470,7 @@ async function readOrderFields(key: string): Promise<OrderFields | null> {
       createdAt:   o.createdAt   as bigint,
       claimedAt:   o.claimedAt   as bigint,
       completedAt: o.completedAt as bigint,
+      deliveryProof: typeof o.deliveryProof === 'string' ? o.deliveryProof : '',
     }
   } catch (e) {
     console.error('[Agent] readOrderFields decode error:', (e as Error).message)
@@ -547,21 +566,53 @@ async function processMarketplaceOrders() {
   }
 }
 
+// ─── Chain self-check ─────────────────────────────────────────────────────────
+// Automatic release and refund only run once the agent has proved it is reading the right chain and that the
+// escrow contract exists there. If it cannot prove that it says so, instead of quietly finding no orders.
+
+let chainVerified = false
+let lastChainWarningAt = 0
+
+async function ensureChain(): Promise<boolean> {
+  if (chainVerified) return true
+  if (!CONTRACT_ADDRESS) return false
+  const check = await rpc.verify(CONTRACT_ADDRESS).catch((e: unknown) => ({ ok: false as const, chainId: null, contractFound: false, url: null, problem: String(e).slice(0, 120) }))
+  if (check.ok) {
+    chainVerified = true
+    console.log(`[Agent] Chain check passed: chain ${check.chainId}, escrow contract found.`)
+    return true
+  }
+  if (Date.now() - lastChainWarningAt > 10 * 60_000) {
+    lastChainWarningAt = Date.now()
+    logAction({ timestamp: Date.now(), type: 'error', message: `Chain check failed, so no automatic release or refund will run: ${check.problem ?? 'unknown problem'}` })
+  }
+  return false
+}
+
+// After a failed automatic release or refund, wait before trying that order again.
+const autoActionRetryAt = new Map<string, number>()
+const AUTO_ACTION_COOLDOWN_MS = 10 * 60_000
+
 async function processAutoRelease() {
   if (!CONTRACT_ADDRESS) return
+  if (!(await ensureChain())) return
   const now = BigInt(Math.floor(Date.now() / 1000))
   const keys = await readOrderKeys('getDeliveredOrders()').catch(() => [] as string[])
 
   for (const key of keys) {
     const o = await readOrderFields(key).catch(() => null)
     if (!o || o.status !== 2) continue
+    // Shadow mode: ask the validator in the background. Not awaited, never throws, and its answer is never read here.
+    proofGate.schedule(key, o.deliveryProof)
     if (now - o.completedAt < BigInt(AUTO_RELEASE_DELAY_S)) continue
+    if ((autoActionRetryAt.get(`release:${key}`) ?? 0) > Date.now()) continue
 
     try {
       const txHash = await callEscrow('confirmDelivery(bytes32)', [key])
       const hoursWaited = (Number(now - o.completedAt) / 3600).toFixed(1)
       logAction({ timestamp: Date.now(), type: 'confirm_delivery', orderId: key.slice(0, 10), txHash, message: `Auto-released payment for ${key.slice(0, 10)}… (${hoursWaited}h after delivery)` })
     } catch (e) {
+      autoActionRetryAt.set(`release:${key}`, Date.now() + AUTO_ACTION_COOLDOWN_MS)
       logAction({ timestamp: Date.now(), type: 'error', message: `Auto-release failed for ${key.slice(0, 10)}: ${(e as Error).message}` })
     }
   }
@@ -569,6 +620,7 @@ async function processAutoRelease() {
 
 async function processAutoRefund() {
   if (!CONTRACT_ADDRESS) return
+  if (!(await ensureChain())) return
   const now = BigInt(Math.floor(Date.now() / 1000))
   const keys = await readOrderKeys('getOpenOrders()').catch(() => [] as string[])
 
@@ -576,12 +628,14 @@ async function processAutoRefund() {
     const o = await readOrderFields(key).catch(() => null)
     if (!o || o.status !== 0) continue
     if (now - o.createdAt < BigInt(AUTO_REFUND_DELAY_S)) continue
+    if ((autoActionRetryAt.get(`refund:${key}`) ?? 0) > Date.now()) continue
 
     try {
       const txHash = await callEscrow('refundOrder(bytes32)', [key])
       const daysOld = (Number(now - o.createdAt) / 86400).toFixed(1)
       logAction({ timestamp: Date.now(), type: 'refund_order', orderId: key.slice(0, 10), txHash, message: `Auto-refunded unclaimed order ${key.slice(0, 10)}… (${daysOld} days old)` })
     } catch (e) {
+      autoActionRetryAt.set(`refund:${key}`, Date.now() + AUTO_ACTION_COOLDOWN_MS)
       logAction({ timestamp: Date.now(), type: 'error', message: `Auto-refund failed for ${key.slice(0, 10)}: ${(e as Error).message}` })
     }
   }
@@ -727,8 +781,18 @@ Bun.serve({
           error: e.error,
           lastAttemptAt: e.lastAttemptAt,
         })),
+        proofGate: proofGate.snapshot(),
+        chain: { expectedChainId: expectedChainId(BLOCKCHAIN), verified: chainVerified },
         actions: actionLog.slice(0, 30),
       })
+    }
+
+    // The recorded proof check for one order (shadow mode). Read-only; derived from the order's public proof.
+    if (path.startsWith('/proof-check/') && req.method === 'GET') {
+      const key = path.slice('/proof-check/'.length)
+      if (!/^0x[0-9a-fA-F]{64}$/.test(key)) return json({ error: 'Invalid order key' }, 400)
+      const record = proofGate.get(key)
+      return record ? json(record) : json({ error: 'No proof check recorded for this order' }, 404)
     }
 
     // One-time wallet setup

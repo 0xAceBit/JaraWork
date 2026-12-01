@@ -1,0 +1,236 @@
+/**
+ * Run with: node --test server/proofGate.test.ts
+ * The proof gate client runs inside the live agent's release loop, so the properties that matter are: it never
+ * throws, it never believes the gate blindly, it never asks twice, and it cannot be made to hammer anything.
+ */
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { createProofGate, sanitizeGateAnswer, type ProofGate } from './proofGate.ts'
+
+const KEY = `0x${'ab'.repeat(32)}`
+const KEY2 = `0x${'cd'.repeat(32)}`
+const PROOF = JSON.stringify({ type: 'tracking', value: '1Z999AA10123456784', carrier: 'UPS', note: '' })
+const SECRET = 'shh-'.repeat(10)
+
+const answer = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  orderKey: KEY, outcome: 'DEFER_TO_TIMER', code: 'SIMULATED_EVIDENCE', reason: 'Simulated evidence cannot release funds.', kind: 'tracking',
+  simulated: true, evidenceHash: 'a'.repeat(64), paid: true, paymentTx: 'b'.repeat(64), checkedAt: '2026-11-30T12:00:00.000Z', ...over,
+})
+const reply = (status: number, body: unknown = {}): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5))
+
+interface Harness { gate: ProofGate; calls: { url: string; init: RequestInit }[]; clock: { t: number }; logs: string[] }
+function harness(handler: (n: number) => Response | Promise<Response>, over: Partial<Parameters<typeof createProofGate>[0]> = {}): Harness {
+  const calls: { url: string; init: RequestInit }[] = []
+  const clock = { t: 1_000_000 }
+  const logs: string[] = []
+  const gate = createProofGate({
+    mode: 'shadow', url: 'https://gate.example', secret: SECRET, now: () => clock.t, log: (m) => logs.push(m), backoffMs: [10_000, 20_000],
+    fetchFn: (url, init) => {
+      calls.push({ url: String(url), init: init ?? {} })
+      return Promise.resolve(handler(calls.length))
+    },
+    ...over,
+  })
+  return { gate, calls, clock, logs }
+}
+
+void describe('when it must do nothing', () => {
+  void it('does nothing in the default mode, and without an address or a secret', async () => {
+    for (const over of [{ mode: 'off' as const }, { url: '' }, { secret: '' }]) {
+      const h = harness(() => reply(200, answer()), over)
+      h.gate.schedule(KEY, PROOF)
+      await settle()
+      assert.equal(h.calls.length, 0, JSON.stringify(over))
+      assert.equal(h.gate.snapshot().active, false)
+    }
+  })
+
+  void it('ignores a malformed order key or proof', async () => {
+    const h = harness(() => reply(200, answer()))
+    for (const [k, p] of [['nope', PROOF], [KEY, ''], [KEY, '   '], [KEY, 'x'.repeat(1025)], [`0x${'zz'.repeat(32)}`, PROOF]] as const) h.gate.schedule(k, p)
+    h.gate.schedule(KEY, 5 as unknown as string)
+    await settle()
+    assert.equal(h.calls.length, 0)
+  })
+})
+
+void describe('asking once and keeping the answer', () => {
+  void it('sends the secret and the proof to the gate, and stores the answer', async () => {
+    const h = harness(() => reply(200, answer()))
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1)
+    assert.equal(h.calls[0]?.url, 'https://gate.example/gate/check')
+    const headers = h.calls[0]?.init.headers as Record<string, string>
+    assert.equal(headers.authorization, `Bearer ${SECRET}`)
+    assert.deepEqual(JSON.parse(String(h.calls[0]?.init.body)), { orderKey: KEY, proof: PROOF })
+    const record = h.gate.get(KEY)
+    assert.equal(record?.outcome, 'DEFER_TO_TIMER')
+    assert.equal(record?.paid, true)
+    assert.equal(h.gate.snapshot().recorded, 1)
+  })
+
+  void it('never asks twice about the same order, even when scheduled over and over', async () => {
+    const h = harness(() => reply(200, answer()))
+    for (let i = 0; i < 5; i += 1) h.gate.schedule(KEY, PROOF)
+    await settle()
+    for (let i = 0; i < 5; i += 1) h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1)
+  })
+
+  void it('looks the order up case-insensitively', async () => {
+    const h = harness(() => reply(200, answer()))
+    h.gate.schedule(KEY.toUpperCase().replace('0X', '0x'), PROOF)
+    await settle()
+    assert.ok(h.gate.get(KEY) !== undefined)
+  })
+
+  void it('keeps an answer the gate served from its own memory, and evicts the oldest past the cap', async () => {
+    const h = harness(() => reply(200, answer({ paid: false, cached: true })), { maxRecords: 2 })
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.ok(h.gate.get(KEY) !== undefined, 'a cached answer is final')
+    h.gate.schedule(KEY2, PROOF)
+    h.gate.schedule(`0x${'ef'.repeat(32)}`, PROOF)
+    await settle()
+    assert.equal(h.gate.snapshot().recorded, 2)
+    assert.equal(h.gate.get(KEY), undefined, 'the oldest was evicted')
+  })
+})
+
+void describe('it does not believe the gate blindly', () => {
+  void it('shortens and cleans text, and drops fields that are not what they claim to be', async () => {
+    const h = harness(() => reply(200, answer({ reason: `<script>alert(1)</script>\u0000\u0007${'x'.repeat(5000)}`, kind: 'banana', evidenceHash: 'not-a-hash', paymentTx: 'zz', simulated: 'yes' })))
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    const r = h.gate.get(KEY)
+    assert.ok(r !== undefined)
+    assert.ok((r?.reason.length ?? 0) <= 300)
+    // eslint-disable-next-line no-control-regex
+    assert.ok(!/[\u0000-\u001f\u007f]/.test(r?.reason ?? ''))
+    assert.equal(r?.kind, undefined)
+    assert.equal(r?.evidenceHash, undefined)
+    assert.equal(r?.paymentTx, undefined)
+    assert.equal(r?.simulated, undefined)
+  })
+
+  void it('rejects an answer with an unknown outcome or a malformed code, and tries again later', async () => {
+    for (const bad of [answer({ outcome: 'RELEASE_EVERYTHING' }), answer({ code: 'lower case' }), answer({ code: 5 }), answer({ reason: 5 }), 'a string', null, []]) {
+      const h = harness(() => reply(200, bad))
+      h.gate.schedule(KEY, PROOF)
+      await settle()
+      assert.equal(h.gate.get(KEY), undefined)
+      assert.equal(h.gate.snapshot().recorded, 0)
+    }
+  })
+
+  void it('sanitizeGateAnswer returns null for anything that is not an object', () => {
+    for (const x of [null, undefined, 5, 'x', true]) assert.equal(sanitizeGateAnswer(x, KEY, 1), null)
+  })
+})
+
+void describe('failures and patience', () => {
+  void it('does not keep an answer that was not paid for (an outage, a refusal), and tries again after a wait', async () => {
+    let n = 0
+    const h = harness(() => (++n === 1 ? reply(200, answer({ paid: false, code: 'VALIDATOR_HASH_MISMATCH', outcome: 'DEFER_TO_TIMER' })) : reply(200, answer())))
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.gate.get(KEY), undefined, 'a refusal is not a final answer')
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1, 'too soon to ask again')
+    h.clock.t += 10_001
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 2)
+    assert.ok(h.gate.get(KEY) !== undefined)
+  })
+
+  void it('gives up after a fixed number of attempts, each after a longer wait', async () => {
+    const h = harness(() => reply(503))
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    for (const wait of [10_001, 20_001, 20_001, 20_001, 999_999]) {
+      h.clock.t += wait
+      h.gate.schedule(KEY, PROOF)
+      await settle()
+    }
+    assert.equal(h.calls.length, 3, 'one try plus two retries, then never again')
+  })
+
+  void it('stops asking for an hour if the gate refuses the secret, and never logs the secret', async () => {
+    const h = harness(() => reply(401, { error: 'unauthorized' }))
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    h.gate.schedule(KEY2, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1, 'a different order does not cause another doomed request')
+    h.clock.t += 3_600_001
+    h.gate.schedule(KEY2, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 2, 'it tries again after the pause')
+    assert.ok(!h.logs.join('\n').includes(SECRET), 'the secret is never logged')
+    assert.ok(h.logs.some((m) => m.includes('PROOF_GATE_SECRET')), 'the log says what to check')
+  })
+
+  void it('waits ten minutes after being rate limited', async () => {
+    const h = harness(() => reply(429))
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    h.clock.t += 9 * 60_000
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1)
+    h.clock.t += 2 * 60_000
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 2)
+  })
+
+  void it('times out a gate that never answers, without throwing', async () => {
+    const h = harness(() => new Promise<Response>(() => undefined), {
+      timeoutMs: 20,
+      fetchFn: (_url, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))),
+    })
+    h.gate.schedule(KEY, PROOF)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    assert.equal(h.gate.snapshot().pending, 0)
+    assert.ok(h.logs.some((m) => m.includes('timed out')))
+  })
+})
+
+void describe('it can never disturb the release loop', () => {
+  void it('does not throw when the network call throws, rejects, or returns garbage', async () => {
+    const throwing = createProofGate({ mode: 'shadow', url: 'https://g.example', secret: SECRET, fetchFn: () => { throw new Error('sync boom') } })
+    const rejecting = createProofGate({ mode: 'shadow', url: 'https://g.example', secret: SECRET, fetchFn: () => Promise.reject(new Error('async boom')) })
+    const garbage = createProofGate({ mode: 'shadow', url: 'https://g.example', secret: SECRET, fetchFn: () => Promise.resolve(new Response('<html>not json</html>', { status: 200 })) })
+    for (const gate of [throwing, rejecting, garbage]) {
+      assert.doesNotThrow(() => gate.schedule(KEY, PROOF))
+      await settle()
+      assert.equal(gate.get(KEY), undefined)
+    }
+  })
+
+  void it('does not throw or crash even if the logger itself throws', async () => {
+    const h = harness(() => reply(503), { log: () => { throw new Error('logger broke') } })
+    assert.doesNotThrow(() => h.gate.schedule(KEY, PROOF))
+    await settle()
+    assert.equal(h.gate.snapshot().pending, 0, 'the order is not left stuck as pending')
+  })
+
+  void it('runs only one request at a time per order', async () => {
+    let release: (r: Response) => void = () => undefined
+    const h = harness(() => new Promise<Response>((resolve) => { release = resolve }))
+    h.gate.schedule(KEY, PROOF)
+    h.gate.schedule(KEY, PROOF)
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1)
+    assert.equal(h.gate.snapshot().pending, 1)
+    release(reply(200, answer()))
+    await settle()
+    assert.equal(h.gate.snapshot().pending, 0)
+  })
+})

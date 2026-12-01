@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JaraWork Proof Validator | Concordium testnet</title>
+  <meta name="description" content="Checks delivery proofs for JaraWork escrow orders. Concordium testnet demo." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='jG' x1='60' y1='10' x2='140' y2='170' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23FFB347'/%3E%3Cstop offset='40%25' stop-color='%23FF8C00'/%3E%3Cstop offset='100%25' stop-color='%23E65C00'/%3E%3C/linearGradient%3E%3ClinearGradient id='cG' x1='90' y1='120' x2='155' y2='175' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23FFD700'/%3E%3Cstop offset='100%25' stop-color='%23FFA500'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='200' height='200' rx='40' fill='%231a0a00'/%3E%3Cpath d='M108 12 L138 12 L138 22 L148 22 L148 115 Q148 155 115 165 Q82 175 68 148 L68 135 Q78 158 100 155 Q128 150 128 120 L128 22 L108 22 Z' fill='url(%23jG)'/%3E%3Crect x='86' y='40' width='42' height='6' rx='3' fill='white' opacity='0.9'/%3E%3Crect x='86' y='54' width='42' height='6' rx='3' fill='white' opacity='0.9'/%3E%3Crect x='86' y='68' width='30' height='6' rx='3' fill='white' opacity='0.9'/%3E%3Cpath d='M88 138 L104 158 L148 118' stroke='url(%23cG)' stroke-width='14' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://jarawork-agent.onrender.com/" />
+  <meta property="og:site_name" content="JaraWork" />
+  <meta property="og:title" content="JaraWork Proof Validator" />
+  <meta property="og:description" content="Checks delivery proofs (tracking numbers, links and IPFS hashes) for JaraWork escrow orders. Registered on Concordium testnet with a Verified badge." />
+  <meta property="og:image" content="https://jarawork-agent.onrender.com/og-image.svg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="JaraWork Proof Validator: delivery proofs checked for escrow, on Concordium testnet." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@JaraMarketPlC" />
+  <meta name="twitter:title" content="JaraWork Proof Validator" />
+  <meta name="twitter:description" content="Checks delivery proofs for JaraWork escrow orders. Registered on Concordium testnet with a Verified badge." />
+  <meta name="twitter:image" content="https://jarawork-agent.onrender.com/og-image.svg" />
+  <style>
+    :root { color-scheme: light; --amber: #e8700a; --ink: #2a1a0c; --muted: #7a6650; --card: #fff; --bg: #fff7ee; --line: #f1dcc3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.55; }
+    main { max-width: 720px; margin: 0 auto; padding: 40px 20px 56px; }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+    .logo { width: 42px; height: 42px; border-radius: 12px; background: #2a1a0c; color: var(--amber); display: grid; place-items: center; font-weight: 800; font-size: 22px; }
+    .brand b { display: block; font-size: 17px; }
+    .brand span { font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+    h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; }
+    h1 em { font-style: normal; color: var(--amber); }
+    p.lead { color: var(--muted); margin: 0 0 24px; font-size: 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 14px; }
+    .card h2 { font-size: 13px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    ul { margin: 0; padding-left: 18px; } li { margin: 4px 0; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+    .row:last-child { border-bottom: 0; }
+    .row span:first-child { color: var(--muted); }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c9b9a4; margin-right: 8px; }
+    .dot.ok { background: #1fa45a; } .dot.bad { background: #d33; } .dot.warn { background: #e0a020; }
+    a { color: var(--amber); font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }
+    .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #fde7cf; color: #a24f06; margin-right: 6px; }
+    .small { font-size: 13.5px; color: var(--muted); margin: 0 0 12px; }
+    .form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .form select, .form input { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf9; color: var(--ink); }
+    .form input { flex: 1 1 220px; min-width: 0; }
+    .form button { font: inherit; font-weight: 700; padding: 9px 16px; border: 0; border-radius: 10px; background: var(--amber); color: #fff; cursor: pointer; }
+    .form button:hover { background: #cf6208; }
+    .samples { font-size: 13px; color: var(--muted); }
+    .samples a { margin-right: 10px; }
+    .out { margin-top: 12px; padding: 0; font-size: 14px; }
+    .out div { margin: 3px 0; }
+    .out.good { border-left: 4px solid #1fa45a; padding: 4px 12px; background: #f1fbf5; border-radius: 6px; }
+    .out.badc { border-left: 4px solid #d33; padding: 4px 12px; background: #fdf1f1; border-radius: 6px; }
+    footer { margin-top: 26px; font-size: 12.5px; color: var(--muted); }
+    code { background: #fbeedd; padding: 1px 6px; border-radius: 6px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <div class="logo">J</div>
+      <div><b>JaraWork</b><span>Proof Validator</span></div>
+    </div>
+
+    <span class="pill">Concordium testnet</span><span class="pill">Hackathon demo</span>
+    <h1 style="margin-top:14px">Delivery proof checks for <em>escrow orders</em></h1>
+    <p class="lead">This service checks the proof a worker submits for a JaraWork order (a tracking number, a link or an IPFS hash) and answers pass or fail with a short reason.</p>
+
+    <section class="card">
+      <h2>What it checks</h2>
+      <ul>
+        <li>Links: a real request checks that a secure, public address responds. Internal addresses are refused. It does not confirm what the page shows</li>
+        <li>IPFS hashes: well-formed identifiers, then a real retrieval through public gateways, which often rate-limit servers (then it answers "try later" and is not charged)</li>
+        <li>Tracking numbers: format checked for real; carrier status is a simulated stub and says so</li>
+        <li>Free text: never auto-approved</li>
+        <li>Release rule: a link that responds, or an IPFS file that exists, proves existence and not delivery, so the buyer does not release funds on it. Only a real carrier confirmation can, and that lookup is still simulated</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Try a proof (free preview)</h2>
+      <p class="small">This preview checks the <b>format only</b>, offline and free. The real check is paid (7.5 testnet CCD per call). It also asks the carrier, loads the link, fetches IPFS content and returns an evidence hash. Run it over MCP, or with the <a href="https://github.com/0xAceBit/JaraWork/blob/concordium-hackathon/concordium/scripts/judge-demo.ts">judge demo script</a>.</p>
+      <div class="form">
+        <select id="p-type" aria-label="Proof type">
+          <option value="tracking">Tracking number</option>
+          <option value="url">Link</option>
+          <option value="ipfs">IPFS hash</option>
+          <option value="text">Free text</option>
+        </select>
+        <input id="p-value" type="text" maxlength="1024" placeholder="Paste a proof here" aria-label="Proof value" autocomplete="off" />
+        <button id="p-go" type="button">Check format</button>
+      </div>
+      <div class="samples">Try:
+        <a href="#" data-t="tracking" data-v="1Z999AA10123456784">valid UPS number</a>
+        <a href="#" data-t="tracking" data-v="RR123456784US">bad check digit</a>
+        <a href="#" data-t="url" data-v="https://example.com/proof">web link</a>
+        <a href="#" data-t="url" data-v="http://example.com/proof">insecure link</a>
+        <a href="#" data-t="ipfs" data-v="QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG">IPFS file</a>
+      </div>
+      <div id="p-out" class="out" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2>Live status</h2>
+      <div class="row"><span>Service</span><span><i class="dot" id="d-health"></i><span id="v-health">checking...</span></span></div>
+      <div class="row"><span>Network</span><span id="v-net">-</span></div>
+      <div class="row"><span>Latest testnet block</span><span id="v-block">checking...</span></div>
+    </section>
+
+    <section class="card">
+      <h2>For developers</h2>
+      <ul>
+        <li><a href="/.well-known/agent-card.json">Agent Card</a> (the file the registry reads)</li>
+        <li><a href="/health">/health</a> and <a href="/chain">/chain</a></li>
+        <li><a href="https://github.com/0xAceBit/JaraWork/tree/concordium-hackathon/concordium">Source code</a></li>
+      </ul>
+    </section>
+
+    <footer>
+      Testnet only. This is a work-in-progress demo, not a production service. Operated by Ace Corporation.
+      The main JaraWork app lives at <a href="https://jarawork.online">jarawork.online</a>.
+    </footer>
+  </main>
+
+  <script>
+    (async function () {
+      var set = function (id, text) { document.getElementById(id).textContent = text; };
+      var dot = function (cls) { document.getElementById('d-health').className = 'dot ' + cls; };
+      var sleep = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+      var TRIES = 4;
+      // A free-tier host can take about a minute to wake, so one failed request must not be reported as "down".
+      async function getJson(url, onRetry) {
+        for (var i = 0; i < TRIES; i += 1) {
+          var timer = null;
+          try {
+            var controller = new AbortController();
+            timer = setTimeout(function () { controller.abort(); }, 20000);
+            var res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+            clearTimeout(timer);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return await res.json();
+          } catch (e) {
+            if (timer !== null) clearTimeout(timer);
+            if (i < TRIES - 1) { onRetry(); await sleep(3000 * (i + 1)); }
+          }
+        }
+        return null;
+      }
+      var waking = function () { dot('warn'); set('v-health', 'Waking up, retrying...'); };
+      var results = await Promise.all([getJson('/health', waking), getJson('/chain', waking)]);
+      var health = results[0], chain = results[1];
+      // If either answer arrives, the service is reachable, whatever the other one did.
+      if (health !== null || chain !== null) {
+        dot('ok');
+        set('v-health', 'Running');
+        set('v-net', String((health && health.network) || (chain && chain.network) || 'testnet'));
+      } else {
+        dot('bad');
+        set('v-health', 'Unreachable');
+      }
+      set('v-block', chain ? String(chain.lastFinalizedBlockHeight || chain.height || chain.block || 'unknown') : 'unavailable');
+    })();
+  </script>
+  <script>
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var out = $('p-out');
+      function show(cls, lines) {
+        out.className = 'out ' + cls;
+        out.textContent = '';
+        lines.forEach(function (line) { var d = document.createElement('div'); d.textContent = line; out.appendChild(d); });
+      }
+      async function run() {
+        show('', ['Checking...']);
+        try {
+          var res = await fetch('/demo/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: $('p-type').value, value: $('p-value').value }) });
+          if (res.status === 429) { show('badc', ['Too many requests. Please try again in a minute.']); return; }
+          var j = await res.json();
+          var lines = [(j.formatOk ? 'Format looks right' : 'Problem with the format') + ' (' + j.kind + ')', String(j.reason)];
+          if (j.notChecked && j.notChecked.length) lines.push('Not checked by this free preview: ' + j.notChecked.join('; ') + '.');
+          show(j.formatOk ? 'good' : 'badc', lines);
+        } catch (e) { show('badc', ['The preview is unavailable right now.']); }
+      }
+      document.querySelectorAll('.samples a').forEach(function (a) {
+        a.addEventListener('click', function (event) { event.preventDefault(); $('p-type').value = a.getAttribute('data-t'); $('p-value').value = a.getAttribute('data-v'); run(); });
+      });
+      $('p-go').addEventListener('click', run);
+      $('p-value').addEventListener('keydown', function (event) { if (event.key === 'Enter') run(); });
+    })();
+  </script>
+</body>
+</html>

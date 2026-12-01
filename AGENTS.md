@@ -53,3 +53,19 @@ bun install
 bun run dev       # frontend on :5173
 bun run agent     # autonomous agent backend on :3001
 ```
+
+## Concordium module
+
+The Concordium proof validator (Concordium Trusted Agents hackathon). Testnet only. Lives in `concordium/` with its own `package.json` and its own deploy; it is connected to the live agent in **shadow mode only**, which never changes a payment.
+
+- Location: `concordium/`. Runtime: Node 22+. Public service: https://jarawork-agent.onrender.com (Render, root directory `concordium`).
+- The connection: `server/proofGate.ts` (the agent's client, off unless `PROOF_GATE_MODE=shadow`), `concordium/src/gate/` (the gate it calls), `server/rpc.ts` (the agent's chain access and its self-check).
+- Proof handling for the live site (links, tracking, IPFS, validation): `src/lib/proof.ts`.
+- Escrow stays USDC on Arc. CCD only pays the validator, from a separate testnet account.
+- Rules: no keys in the repo, never run the agent from this sandbox with the live `.env` (Bun loads it automatically and the agent starts a full cycle at once), separate env from the live app.
+- Details: `concordium/README.md`. Session log: `concordium/trajectory/`.
+
+```bash
+cd concordium && npm install && npm test   # validator tests
+cd concordium && npm start                 # service on :3002
+```

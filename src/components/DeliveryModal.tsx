@@ -7,101 +7,12 @@
  *   {"type":"ipfs","value":"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco","note":"..."}
  *   {"type":"text","value":"Completed via phone call, ref: TKT-8821","note":""}
  *
- * The modal serialises to this format. Any consumer can call parseDeliveryProof()
- * to decode it — including OrderCard and the admin dispute panel.
+ * The format, the parsing and the validation live in src/lib/proof.ts. They follow the proof validator's
+ * rules, so a proof this form calls valid is not one the validator rejects for its format.
  */
 import { useState, useId } from 'react'
 import { X, Package, Link2, Hash, FileText, CheckCircle, AlertCircle } from 'lucide-react'
-
-// ─── Proof types ─────────────────────────────────────────────────────────────
-
-export type ProofType = 'tracking' | 'url' | 'ipfs' | 'text'
-
-export interface DeliveryProof {
-  type: ProofType
-  value: string
-  carrier?: string   // only for tracking
-  note?: string      // optional notes on any type
-}
-
-export function serializeProof(p: DeliveryProof): string {
-  return JSON.stringify({ type: p.type, value: p.value, carrier: p.carrier ?? '', note: p.note ?? '' })
-}
-
-export function parseDeliveryProof(raw: string): DeliveryProof | null {
-  if (!raw) return null
-  try {
-    const p = JSON.parse(raw) as Record<string, unknown>
-    if (typeof p.type !== 'string' || typeof p.value !== 'string') return null
-    return {
-      type: p.type as ProofType,
-      value: p.value,
-      carrier: typeof p.carrier === 'string' ? p.carrier : undefined,
-      note: typeof p.note === 'string' ? p.note : undefined,
-    }
-  } catch {
-    // Legacy free-form string — wrap as text
-    return { type: 'text', value: raw }
-  }
-}
-
-// ─── Per-type validation ──────────────────────────────────────────────────────
-
-interface ValidationResult { valid: boolean; hint: string }
-
-const TRACKING_PATTERNS: Record<string, RegExp> = {
-  UPS:   /\b1Z[0-9A-Z]{16}\b/i,
-  FedEx: /\b\d{12,22}\b/,
-  USPS:  /\b9[0-9]{15,21}\b/,
-  DHL:   /\b[0-9]{10,11}\b/,
-}
-
-function validateTracking(value: string, carrier: string): ValidationResult {
-  const v = value.trim()
-  if (!v) return { valid: false, hint: 'Enter a tracking number' }
-  if (v.length < 6)  return { valid: false, hint: 'Too short to be a valid tracking number' }
-  if (carrier && TRACKING_PATTERNS[carrier]) {
-    const ok = TRACKING_PATTERNS[carrier].test(v)
-    return ok
-      ? { valid: true,  hint: `Looks like a valid ${carrier} number` }
-      : { valid: false, hint: `Doesn't match the expected ${carrier} format` }
-  }
-  return { valid: true, hint: 'Tracking number accepted' }
-}
-
-function validateUrl(value: string): ValidationResult {
-  const v = value.trim()
-  if (!v) return { valid: false, hint: 'Enter a URL' }
-  try {
-    const url = new URL(v)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:')
-      return { valid: false, hint: 'URL must start with https:// or http://' }
-    return { valid: true, hint: 'Valid URL' }
-  } catch {
-    return { valid: false, hint: 'Not a valid URL — include https://' }
-  }
-}
-
-function validateIpfs(value: string): ValidationResult {
-  const v = value.trim()
-  if (!v) return { valid: false, hint: 'Enter a CID or ipfs:// link' }
-  const clean = v.replace(/^ipfs:\/\//i, '').replace(/^\/ipfs\//i, '')
-  // CIDv0: Qm... 46 chars; CIDv1: bafy... 59+ chars
-  const cid0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/.test(clean)
-  const cid1 = /^b[a-z2-7]{58,}$/.test(clean)
-  if (!cid0 && !cid1) return { valid: false, hint: 'Paste a valid IPFS CID (Qm… or bafy…) or ipfs:// link' }
-  return { valid: true, hint: 'Valid IPFS content identifier' }
-}
-
-const TEXT_MAX = 450   // leaves headroom for the JSON wrapper + note field
-
-function validateText(value: string): ValidationResult {
-  const v = value.trim()
-  if (!v) return { valid: false, hint: 'Enter a delivery description' }
-  if (v.length < 10) return { valid: false, hint: `Too brief — add more detail (${v.length}/10 chars minimum)` }
-  if (v.length > TEXT_MAX) return { valid: false, hint: `Too long — ${v.length}/${TEXT_MAX} chars (trim to fit on-chain)` }
-  return { valid: true, hint: `${v.length}/${TEXT_MAX} characters` }
-}
+import { CARRIERS, MAX_NOTE_CHARS, MAX_PROOF_CHARS, serializeProof, validateProof, type DeliveryProof, type ProofType } from '../lib/proof'
 
 // ─── Type config ──────────────────────────────────────────────────────────────
 
@@ -147,8 +58,6 @@ const PROOF_TYPES: {
   },
 ]
 
-const CARRIERS = ['UPS', 'FedEx', 'USPS', 'DHL', 'Other']
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -169,12 +78,8 @@ export default function DeliveryModal({ orderTitle, onSubmit, onClose, isPending
 
   const typeConfig = PROOF_TYPES.find(t => t.id === proofType)!
 
-  // Live validation
-  const validation: ValidationResult =
-    proofType === 'tracking' ? validateTracking(value, carrier) :
-    proofType === 'url'      ? validateUrl(value) :
-    proofType === 'ipfs'     ? validateIpfs(value) :
-    validateText(value)
+  // Live validation, including the on-chain size limit
+  const validation = validateProof({ type: proofType, value, carrier: proofType === 'tracking' ? carrier : undefined, note })
 
   const canSubmit = validation.valid && !busy
 
@@ -279,7 +184,7 @@ export default function DeliveryModal({ orderTitle, onSubmit, onClose, isPending
                 <textarea
                   id={uid}
                   rows={3}
-                  maxLength={TEXT_MAX + 50}
+                  maxLength={MAX_PROOF_CHARS}
                   placeholder={typeConfig.placeholder}
                   value={value}
                   onChange={e => setValue(e.target.value)}
@@ -291,14 +196,6 @@ export default function DeliveryModal({ orderTitle, onSubmit, onClose, isPending
                     color: 'var(--ink)',
                   }}
                 />
-                <div className="flex justify-end">
-                  <span
-                    className="text-xs tabular"
-                    style={{ color: value.length > TEXT_MAX ? '#ef4444' : 'var(--subtle)' }}
-                  >
-                    {value.length}/{TEXT_MAX}
-                  </span>
-                </div>
               </>
             ) : (
               <input
@@ -341,6 +238,7 @@ export default function DeliveryModal({ orderTitle, onSubmit, onClose, isPending
             <input
               type="text"
               placeholder="Any additional context for the buyer…"
+              maxLength={MAX_NOTE_CHARS}
               value={note}
               onChange={e => setNote(e.target.value)}
               disabled={busy}

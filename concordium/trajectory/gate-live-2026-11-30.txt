@@ -1,0 +1,13 @@
+GATE LIVE RUN (local gate, paying the PUBLIC validator on Concordium testnet), 2026-11-30T15:08:27Z
+order 1, valid UPS number (stub carrier):
+{"outcome":"DEFER_TO_TIMER","code":"SIMULATED_EVIDENCE","kind":"tracking","simulated":true,"paid":true,"tx":"00d2aa3c2bd2","evidence":"84d7a7329795"}
+order 2, bad postal check digit:
+{"outcome":"FLAG_FOR_REVIEW","code":"INVALID_FORMAT","kind":"tracking","simulated":false,"paid":true,"tx":"70419a01311a","evidence":"13f3cab89c1e"}
+order 3, a real link (real request made by the public service):
+{"outcome":"FLAG_FOR_REVIEW","code":"UNREACHABLE","kind":"url","simulated":false,"paid":true,"tx":"c215d2ddbc9b","evidence":"453e05a95fe5"}
+order 1 asked AGAIN (must be free and identical):
+{"outcome":"DEFER_TO_TIMER","code":"SIMULATED_EVIDENCE","kind":"tracking","simulated":true,"paid":false,"cached":true,"tx":"00d2aa3c2bd2","evidence":"84d7a7329795"}
+call with the WRONG secret:
+{"tx":"","evidence":"","error":"unauthorized"}
+call with NO secret:
+HTTP 401

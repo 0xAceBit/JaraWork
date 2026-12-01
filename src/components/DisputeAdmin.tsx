@@ -17,6 +17,7 @@ import {
 } from '../hooks/useEscrow'
 import { buildTxExplorerUrl, buildAddressExplorerUrl } from '../onchain-facts'
 import { arcTestnet } from 'viem/chains'
+import { ValidatorCheck } from './ValidatorCheck'
 
 const CHAIN_ID = arcTestnet.id
 const OWNER_ADDRESS = '0x362f5b4391AC51a56b13F9A63E98bB95731E86a3'
@@ -141,6 +142,7 @@ function DisputedOrderRow({ orderKey, onResolved }: { orderKey: `0x${string}`; o
               <span className="break-all">Proof: {order.deliveryProof}</span>
             </div>
           )}
+          <ValidatorCheck orderKey={orderKey} />
         </div>
 
         {/* Resolution buttons */}
