@@ -1,0 +1,5 @@
+{"at":"2026-11-06T14:44:51.609Z","event":"FAIL","what":"payer key belongs to the payer account","detail":""}
+{"at":"2026-11-06T14:44:51.780Z","event":"PASS","what":"sponsor key belongs to the sponsor account","detail":""}
+{"at":"2026-11-06T14:44:52.663Z","event":"x402.ready","enabled":true,"network":"ccd:4221332d34e1694168c2a0c0b3fd0f27","asset":"CCD","priceMicroCcd":"6000000","payTo":"47rTdQXdTQkWiL4fbHqdkxdtdpmWVGRTy7kXxXgxNJuirVV3pk","payToSource":"registry agentWallet read from chain","sponsor":"3EZWRpdzPzi8WfsGRsiupiQEGZ6DjouZsANczD1uKEpkFL7qwc","payments":0}
+{"at":"2026-11-06T14:44:53.157Z","event":"balances.before","payer":"20000000000","payee":"18435318871","sponsor":"1500000000"}
+{"at":"2026-11-06T14:44:53.207Z","event":"buyer.refused","reason":"amount 6000000 is above the per-payment cap 1000000"}

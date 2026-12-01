@@ -1,1 +1,4 @@
 .data/
+
+# Keep the live test logs. They are evidence: addresses and transaction hashes only, no keys.
+!trajectory/x402/*.log
