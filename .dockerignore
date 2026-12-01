@@ -1,0 +1,2 @@
+# Keep the hackathon module out of the live app image. It has its own deploy.
+concordium/

@@ -43,12 +43,6 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
-      // concordium-hackathon branch only: dev-time route to the isolated Node service.
-      '/ccd-svc': {
-        target: 'http://localhost:3002',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ccd-svc/, ''),
-      },
     },
   },
 })
