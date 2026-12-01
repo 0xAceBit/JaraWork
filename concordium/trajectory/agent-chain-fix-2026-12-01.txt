@@ -1,0 +1,16 @@
+Live agent chain fix: what happened after the deploy (2026-12-01)
+=================================================================
+Before: the agent read orders from the Arc TESTNET while the contract is on MAINNET, so automatic release and refund did nothing. 3 small orders were overdue.
+After the deploy of main (commit b5308a7), /api/agent/status reports:
+  chain: {"expectedChainId":5042,"verified":true}   (the self-check passed: right chain, contract found)
+  proofGate: {"mode":"off","active":false,"recorded":0,"pending":0}   (the validator connection is off, as shipped)
+
+Automatic actions the agent took on its first cycle (all confirmed SUCCESS on Arc mainnet, chain id 5042):
+  refund_order     0xf338ff6f1c6d821e83b3d5e99fed942b5ecbed172fde36764c211d3cf5e15a3b   Auto-refunded unclaimed order 0x6e67241c… (26.0 days old)
+  refund_order     0xc7bd61cc1559c040929a0f7f5b4582bfdae2787b842dd2e585fc8a3b8bac97b9   Auto-refunded unclaimed order 0xf2b6530a… (34.2 days old)
+  confirm_delivery 0xc38931ab13ad92256db3cfe2e65f626e417bd5eb0e0ad6b5ed5b8097ae73d523   Auto-released payment for 0x4b8ac6a8… (1144.9h after delivery)
+
+Order lists afterwards (eth_call on the mainnet contract): getDeliveredOrders() = 0 orders, getOpenOrders() = 0 orders.
+Errors in the agent log: 0
+Amounts: 0.20 USDC released to a worker, 0.05 + 0.01 USDC refunded to buyers. The owner approved this before the deploy.
+Check it yourself: any of the transaction hashes above on the Arc explorer, or eth_getTransactionReceipt on https://rpc.mainnet.arc.io.
