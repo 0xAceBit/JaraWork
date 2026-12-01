@@ -48,6 +48,10 @@ interface AgentStatusData {
   pollIntervalMs: number
   autoReleaseDelayHours: number
   autoRefundDelayDays: number
+  /** Shadow-mode proof validator: counts only. */
+  proofGate?: { mode: string; active: boolean; recorded: number; pending: number }
+  /** Has the agent proved it is reading the right chain? Automatic release and refund wait for this. */
+  chain?: { expectedChainId: number; verified: boolean }
   actions: AgentAction[]
 }
 
@@ -655,6 +659,11 @@ export default function AgentStatus() {
       {status && isConfigured && (
         <div className="rounded-2xl p-4 flex flex-col gap-2" style={{ background: 'var(--surface-muted)', border: '1px solid var(--border)' }}>
           <p className="text-xs uppercase tracking-widest font-medium" style={{ color: 'var(--muted)' }}>Automation Rules</p>
+          {status.chain && !status.chain.verified && (
+            <p className="text-xs rounded-xl px-3 py-2" style={{ background: 'rgba(180,83,9,0.10)', color: '#b45309' }}>
+              Automatic release and refund are paused until the agent confirms it is reading the right chain (expected chain {status.chain.expectedChainId}). See the action log for the reason.
+            </p>
+          )}
           <div className="flex flex-col gap-1 text-sm">
             <div className="flex items-center justify-between">
               <span style={{ color: 'var(--ink-2)' }}>Auto-release payment</span>
@@ -664,6 +673,14 @@ export default function AgentStatus() {
               <span style={{ color: 'var(--ink-2)' }}>Auto-refund unclaimed</span>
               <span className="tabular text-xs font-semibold" style={{ color: 'var(--ink)' }}>{status.autoRefundDelayDays}d without a claim</span>
             </div>
+            {status.proofGate && (
+              <div className="flex items-center justify-between">
+                <span style={{ color: 'var(--ink-2)' }}>Proof validator</span>
+                <span className="tabular text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                  {status.proofGate.active ? `shadow, ${status.proofGate.recorded} checked` : 'off'}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span style={{ color: 'var(--ink-2)' }}>Poll interval</span>
               <span className="tabular text-xs font-semibold" style={{ color: 'var(--ink)' }}>{status.pollIntervalMs / 1000}s</span>

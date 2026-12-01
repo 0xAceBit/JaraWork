@@ -108,6 +108,33 @@ By bringing these activities into one connected environment, JaraWork evolves fr
 
 ---
 
+## Proof Validator (Concordium), connected in shadow mode
+
+JaraWork releases a worker's payment 24 hours after delivery. The **Proof Validator** is an optional second opinion on the delivery proof a worker submits (a tracking number, a link, an IPFS hash or text). It is a separate service in [`concordium/`](concordium/), registered in Concordium's Agent Registry, and paid per check in testnet CCD.
+
+**It is connected in shadow mode, and it is off by default.** When switched on, the agent asks the validator about each delivered order and records the answer. **It never changes when or whether anyone is paid.** Escrow, worker pay and refunds stay in **USDC on Arc**. CCD is used only to pay the validator for a check, from a separate testnet account.
+
+- **What workers and sellers see:** the same payment and timing as before, plus a safer proof display (links open only when the address is safe, the worker's note is shown, UPS and FedEx numbers link to the carrier).
+- **What the administrator sees:** a "Validator check" line on a disputed order and a "Proof validator" row in the Agent tab. Advisory only.
+- **Settings on the live app** (all off unless `PROOF_GATE_MODE=shadow`): `PROOF_GATE_MODE`, `PROOF_GATE_URL`, `PROOF_GATE_SECRET`; optional `AGENT_RPC_URL`.
+- **Switch it off:** set `PROOF_GATE_MODE=off` or remove it.
+- **Honest limit:** carrier delivery status is still simulated, so no check can justify an early release.
+
+Full details, settings for both sides, rollout steps and tests are in [concordium/README.md](concordium/README.md).
+
+### The agent's chain check
+
+The agent now chooses its chain addresses from `AGENT_BLOCKCHAIN` (`ARC`, the default, is mainnet) and, before any automatic release or refund, proves it is reading the right chain and that the escrow contract exists there. Earlier versions read the Arc testnet while the contract is on mainnet, so automatic release and refund silently did nothing. If the check cannot pass, the agent pauses and says so in the Agent tab.
+
+### Tests
+
+```bash
+bun run test                  # proof handling, the chain check, the proof gate, and the real agent against a fake chain
+cd concordium && npm test     # the validator, the gate, payments and the documentation checks
+```
+
+---
+
 ## The Bigger Vision
 
 JaraWork's long-term vision is to become an intelligent layer connecting marketplaces, stores, buyers, sellers, and autonomous commerce agents.

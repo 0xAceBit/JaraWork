@@ -1,13 +1,15 @@
 # Architecture
 
-Everything drawn here exists in the code. A dotted line marked "not connected" is a gap, not a feature. File paths are in the node labels. The README's "Safety rules enforced in code" table lists the tests.
+Everything drawn here exists in the code. The path from the live JaraWork agent is **shadow mode**: it records answers and never changes a payment. A dotted line is a lookup, not a payment. File paths are in the node labels. The README's "Safety rules enforced in code" table lists the tests.
 
 ## Components
 
 ```mermaid
 flowchart LR
-  subgraph orders["Orders (a stub, no escrow)"]
-    store["Stub order store<br/>src/buyer/orderStore.ts"]
+  subgraph orders["Where orders come from"]
+    store["Demo orders (stub store)<br/>src/buyer/orderStore.ts"]
+    agent["Live JaraWork agent, shadow mode<br/>server/agent.ts, server/proofGate.ts"]
+    gate["Gate: /gate/check<br/>src/gate/gate.ts"]
   end
 
   subgraph buyer["Node buyer"]
@@ -35,6 +37,8 @@ flowchart LR
   end
 
   store --> decide
+  agent -- "order key and proof, in the background" --> gate
+  gate --> decide
   decide --> verify
   verify --> hosted
   hosted --> reg
@@ -47,7 +51,7 @@ flowchart LR
   checks --> links
   wrap --> fac
   fac --> chain
-  decide -. "not connected: no Arc escrow" .-> arc["JaraWork escrow on Arc"]
+  gate -. "records the answer only, never pays or releases" .-> agent
 ```
 
 What is simulated: the carrier delivery status inside `checks` (`src/service/probes.ts`). Everything else on the diagram is real code and ran against testnet.
@@ -109,4 +113,4 @@ Today carrier status is simulated, so outside demo mode nothing reaches `RELEASE
 | Validator service to the public internet | Requests to links and IPFS gateways named by a stranger | Public addresses only, a pinned connection, re-checked redirects (`src/service/realProbes.ts`). |
 | Anyone to the service | Unpaid calls, payment-bearing calls, the free preview | Three separate rate budgets (`src/service/admission.ts`). |
 | Service to Concordium | Reads, and a sponsored transfer | The sponsor key is an environment variable (`src/payments/config.ts`). |
-| This module to the real escrow | Nothing | The stub store refuses to start near mainnet settings (`src/buyer/orderStore.ts`). |
+| This module and the live JaraWork agent | The order key and proof go in (shadow mode). One recorded answer comes back. Nothing that can release, refund or delay a payment. | The stub store refuses to start near mainnet settings (`src/buyer/orderStore.ts`). |

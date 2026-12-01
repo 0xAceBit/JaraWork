@@ -15,6 +15,8 @@ import { clientKey, createRateLimiter } from './src/service/rateLimit.ts'
 import { previewProof } from './src/service/preview.ts'
 import { resolveServiceMode } from './src/payments/config.ts'
 import { createPaymentContext } from './src/payments/paymentContext.ts'
+import { handleGate } from './src/gate/gateHttp.ts'
+import { createGateFromEnv } from './src/gate/setup.ts'
 
 // Local development only: on Render there is no .env file and the host provides the environment.
 const localEnv = new URL('./.env', import.meta.url)
@@ -75,6 +77,11 @@ async function handle(req, res, ctx) {
       }
       return json(res, 200, previewProof(input))
     }
+    if (path === '/gate/check') {
+      // Closed (and silent about why) unless a gate is configured with a shared secret.
+      if (!ctx.gate) return json(res, 404, { error: 'not found' })
+      return await handleGate(req, res, { gate: ctx.gate.gate, secret: ctx.gate.secret, limiter: ctx.gateLimiter })
+    }
     if (path === '/x402/status') {
       if (ctx.closedReason !== undefined) return json(res, 200, { enabled: false, mode: 'closed', reason: ctx.closedReason })
       return json(res, 200, ctx.paymentStatus ? ctx.paymentStatus() : { enabled: false, mode: 'free' })
@@ -134,12 +141,15 @@ async function handle(req, res, ctx) {
 
 /**
  * Builds the HTTP server without starting it, so tests can run it on a random port.
- * @param {{ probes?: import('./src/service/probes.ts').Probes, wrap?: import('./src/service/mcp.ts').ToolWrap, paymentStatus?: () => Record<string, unknown>, closedReason?: string, limiter?: import('./src/service/rateLimit.ts').RateLimiter, paidLimiter?: import('./src/service/rateLimit.ts').RateLimiter, previewLimiter?: import('./src/service/rateLimit.ts').RateLimiter }} [options]
+ * @param {{ probes?: import('./src/service/probes.ts').Probes, wrap?: import('./src/service/mcp.ts').ToolWrap, paymentStatus?: () => Record<string, unknown>, closedReason?: string, gate?: { gate: import('./src/gate/gate.ts').Gate, secret: string }, gateLimiter?: import('./src/service/rateLimit.ts').RateLimiter, limiter?: import('./src/service/rateLimit.ts').RateLimiter, paidLimiter?: import('./src/service/rateLimit.ts').RateLimiter, previewLimiter?: import('./src/service/rateLimit.ts').RateLimiter }} [options]
  */
 export function createAppServer(options = {}) {
   const ctx = { probes: options.probes ?? createStubProbes(), wrap: options.wrap,
     paymentStatus: options.paymentStatus,
     closedReason: options.closedReason,
+    gate: options.gate,
+    // The gate is for one caller (the live agent) and a handful of orders, so its budget is small.
+    gateLimiter: options.gateLimiter ?? createRateLimiter({ perKeyLimit: Number(process.env.GATE_RATE_LIMIT_PER_MIN ?? 30), globalLimit: Number(process.env.GATE_RATE_LIMIT_GLOBAL_PER_MIN ?? 120), windowMs: 60_000 }),
     // Three separate budgets, so cheap spam cannot use up the budget of costly requests (see src/service/admission.ts).
     limiter: options.limiter ?? createRateLimiter({ perKeyLimit: Number(process.env.RATE_LIMIT_PER_MIN ?? 60), globalLimit: Number(process.env.RATE_LIMIT_GLOBAL_PER_MIN ?? 3000), windowMs: 60_000 }),
     paidLimiter: options.paidLimiter ?? createRateLimiter({ perKeyLimit: Number(process.env.PAID_RATE_LIMIT_PER_MIN ?? 30), globalLimit: Number(process.env.PAID_RATE_LIMIT_GLOBAL_PER_MIN ?? 240), windowMs: 60_000 }),
@@ -172,7 +182,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (closedReason !== undefined) console.error(JSON.stringify({ event: 'x402.closed', reason: closedReason }))
   // Real link and IPFS checks by default; LIVE_LINK_CHECKS=false falls back to the labelled stubs.
   const probes = process.env.LIVE_LINK_CHECKS === 'false' ? createStubProbes() : createRealProbes(undefined, { gateways: gatewaysFromEnv(process.env.IPFS_GATEWAYS) })
-  const server = createAppServer({ probes, ...(payments ? { wrap: payments.wrap, paymentStatus: payments.status } : {}), ...(closedReason === undefined ? {} : { closedReason }) })
+  const log = (event, data) => console.log(JSON.stringify({ event, ...data }))
+  const gateSetup = await createGateFromEnv(process.env, { cardFile: new URL('./public/agent-card.json', import.meta.url).pathname, log })
+  if (gateSetup.enabled) log('gate.ready', { note: 'POST /gate/check is open to callers that hold the shared secret.' })
+  else if ((process.env.GATE_SHARED_SECRET ?? '') !== '') console.error(JSON.stringify({ event: 'gate.disabled', reason: gateSetup.reason }))
+  const server = createAppServer({ probes, ...(gateSetup.enabled ? { gate: { gate: gateSetup.gate, secret: gateSetup.secret } } : {}), ...(payments ? { wrap: payments.wrap, paymentStatus: payments.status } : {}), ...(closedReason === undefined ? {} : { closedReason }) })
   server.listen(PORT, () => console.log(`jarawork-concordium listening on :${PORT} (${NETWORK})`))
 
   // Render sends SIGTERM on redeploy; close cleanly instead of dropping requests.

@@ -6,7 +6,7 @@
  * Defaults: CCD_OWNER_PRIVATE_KEY and the owner account.
  */
 import { ConcordiumGRPCNodeClient, credentials } from '@concordium/web-sdk/nodejs'
-import { checkKeyAgainstAccount } from './keycheck.ts'
+import { checkKeyAgainstAccount } from '../../src/payments/keycheck.ts'
 import { config, requireEnv, show } from './lib.ts'
 
 const envName = process.argv[2] ?? 'CCD_OWNER_PRIVATE_KEY'

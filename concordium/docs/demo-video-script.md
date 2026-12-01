@@ -71,5 +71,5 @@ Expected: six `OK` lines, each showing the sender, the recipient, 7500000 microC
 
 - Carrier delivery status is simulated. Every such verdict says so.
 - A link that responds or an IPFS file that exists shows availability only.
-- This module is not connected to the JaraWork escrow on Arc.
+- It connects to the live JaraWork agent only in shadow mode: it records what the validator would say and never changes a payment. The escrow stays in USDC on Arc.
 - The public service's payment memory resets when it restarts.

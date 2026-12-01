@@ -21,7 +21,7 @@ import { readBalances } from '../src/payments/accounting.ts'
 import { createBuyer } from '../src/payments/buyer.ts'
 import { SpendLog } from '../src/payments/spendLog.ts'
 import { TESTNET_REGISTRY } from '../src/registry/types.ts'
-import { checkKeyAgainstAccount } from './registry/keycheck.ts'
+import { checkKeyAgainstAccount } from '../src/payments/keycheck.ts'
 import { paths } from './registry/lib.ts' // also loads concordium/.env
 
 const BADGE = process.env.VALIDATOR_BADGE ?? 'JyP9YR6Wk3YPaGx3e8zyu'

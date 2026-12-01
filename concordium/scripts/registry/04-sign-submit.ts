@@ -26,7 +26,7 @@ import {
   type UpdateContractInput,
 } from '@concordium/web-sdk'
 import { ConcordiumGRPCNodeClient, credentials } from '@concordium/web-sdk/nodejs'
-import { checkKeyAgainstAccount } from './keycheck.ts'
+import { checkKeyAgainstAccount } from '../../src/payments/keycheck.ts'
 import { config, flagValue, hasFlag, paths, requireEnv, show, writeState } from './lib.ts'
 
 interface Payload {

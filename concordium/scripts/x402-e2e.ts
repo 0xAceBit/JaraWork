@@ -14,7 +14,7 @@ import { SpendLog } from '../src/payments/spendLog.ts'
 import type { BuyerPolicy } from '../src/payments/buyer.ts'
 import { loadPaymentsConfig } from '../src/payments/config.ts'
 import { createPaymentContext } from '../src/payments/paymentContext.ts'
-import { checkKeyAgainstAccount } from './registry/keycheck.ts'
+import { checkKeyAgainstAccount } from '../src/payments/keycheck.ts'
 import { config as chainConfig, paths } from './registry/lib.ts'
 
 const PAYER = process.env.CCD_PAYER_ADDRESS ?? '3HKu4eSXZBTeCmf6XV51EQ1HuBe3tDNDo1TbDcEBzPgYrRHg1V'

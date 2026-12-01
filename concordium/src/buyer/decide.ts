@@ -27,6 +27,10 @@ export interface Decision {
   paidCalls: number
   evidenceHash?: string
   txHash?: string
+  /** The proof type the validator saw (tracking, url, ipfs or text), once a verdict was accepted. */
+  kind?: string
+  /** True when the evidence came from a stub, so it is not real evidence of delivery. */
+  simulated?: boolean
 }
 
 /** What the buyer needs from the x402 client; the real one is createBuyer(...). */
@@ -140,7 +144,7 @@ export async function decideRelease(order: StubOrder, deps: DecideDeps): Promise
     if (result.paymentMade || deps.paidLog.get(key) === 'paid') deps.paidLog.set(key, 'answered')
     const evidenceHash = verdict.evidenceHash as string
     const reason = typeof verdict.reason === 'string' ? verdict.reason : ''
-    const extra = { evidenceHash, ...(txHash ? { txHash } : {}) }
+    const extra = { evidenceHash, kind: String(verdict.kind), simulated: verdict.simulated === true, ...(txHash ? { txHash } : {}) }
 
     if (verdict.verdict === 'pass') {
       const gate = releaseGate(verdict, { demoMode: deps.demoMode, acceptAvailabilityEvidence: deps.acceptAvailabilityEvidence === true })

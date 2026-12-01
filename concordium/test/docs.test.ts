@@ -59,6 +59,16 @@ void describe('docs: every claim points at something real', () => {
     assert.deepEqual([...documented].filter((n) => !inCode.has(n) && !allCode.includes(`'${n}'`)).sort(), [], 'documented but never read by the code')
   })
 
+
+  void it('every setting named in the connection section is read by the live agent or the gate', () => {
+    const connection = section(read('README.md'), '## Connecting it to the live JaraWork agent', '## Path to production')
+    const names = [...connection.matchAll(/`([A-Z][A-Z0-9_]{2,})`/g)].map((m) => m[1] ?? '')
+    assert.ok(names.includes('PROOF_GATE_MODE') && names.includes('PROOF_GATE_URL') && names.includes('PROOF_GATE_SECRET'))
+    const liveAgent = ['server/agent.ts', 'server/proofGate.ts', 'server/rpc.ts'].map((f) => readFileSync(join(root, '..', f), 'utf8')).join('\n')
+    const missing = [...new Set(names)].filter((n) => !liveAgent.includes(n) && !allCode.includes(n))
+    assert.deepEqual(missing, [], 'named in the README but not found in the live agent or the gate')
+  })
+
   void it('the documented routes are exactly the routes the server has', () => {
     const inCode = new Set([...read('server.mjs').matchAll(/path === '(\/[^']*)'/g)].map((m) => m[1] ?? ''))
     const table = section(read('README.md'), '### Routes', '### Settings')

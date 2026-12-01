@@ -1,5 +1,5 @@
 import { formatUnits } from 'viem'
-import { Clock, User, CheckCircle, AlertCircle, ArrowRight, Package, Link2, Hash, FileText } from 'lucide-react'
+import { Clock, User, CheckCircle, AlertCircle, ArrowRight } from 'lucide-react'
 import { TokenUSDC } from '@web3icons/react'
 import {
   ORDER_STATUS_LABELS,
@@ -8,87 +8,7 @@ import {
   type Order,
 } from '../contracts/jaraWorkEscrow'
 import WorkerAddress from './WorkerProfile'
-import { parseDeliveryProof, type ProofType } from './DeliveryModal'
-
-const PROOF_ICONS: Record<ProofType, React.ReactNode> = {
-  tracking: <Package size={11} />,
-  url:      <Link2 size={11} />,
-  ipfs:     <Hash size={11} />,
-  text:     <FileText size={11} />,
-}
-
-const PROOF_TYPE_LABELS: Record<ProofType, string> = {
-  tracking: 'Tracking',
-  url:      'Link',
-  ipfs:     'IPFS',
-  text:     'Note',
-}
-
-function ProofBadge({ raw }: { raw: string }) {
-  const proof = parseDeliveryProof(raw)
-  if (!proof) return (
-    <div className="flex items-center gap-1.5">
-      <CheckCircle size={11} style={{ color: 'var(--success)' }} />
-      <span className="truncate">{raw.slice(0, 42)}{raw.length > 42 ? '…' : ''}</span>
-    </div>
-  )
-
-  const icon  = PROOF_ICONS[proof.type]
-  const label = PROOF_TYPE_LABELS[proof.type]
-
-  // For URL: show as clickable link
-  if (proof.type === 'url') {
-    return (
-      <div className="flex items-center gap-1.5">
-        <CheckCircle size={11} style={{ color: 'var(--success)', flexShrink: 0 }} />
-        <span style={{ color: 'var(--success)', flexShrink: 0 }}>{icon}</span>
-        <a
-          href={proof.value}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="truncate underline"
-          style={{ color: 'var(--accent)' }}
-          onClick={e => e.stopPropagation()}
-        >
-          {proof.value.replace(/^https?:\/\//, '').slice(0, 36)}…
-        </a>
-      </div>
-    )
-  }
-
-  // For IPFS: link to gateway
-  if (proof.type === 'ipfs') {
-    const cid = proof.value.replace(/^ipfs:\/\//i, '').replace(/^\/ipfs\//i, '')
-    const gatewayUrl = `https://ipfs.io/ipfs/${cid}`
-    return (
-      <div className="flex items-center gap-1.5">
-        <CheckCircle size={11} style={{ color: 'var(--success)', flexShrink: 0 }} />
-        <span style={{ color: 'var(--success)', flexShrink: 0 }}>{icon}</span>
-        <a
-          href={gatewayUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mono truncate underline"
-          style={{ color: 'var(--accent)' }}
-          onClick={e => e.stopPropagation()}
-        >
-          {cid.slice(0, 16)}…{cid.slice(-6)}
-        </a>
-      </div>
-    )
-  }
-
-  // Tracking + text
-  return (
-    <div className="flex items-start gap-1.5">
-      <CheckCircle size={11} style={{ color: 'var(--success)', flexShrink: 0, marginTop: 1 }} />
-      <span className="font-semibold shrink-0" style={{ color: 'var(--success)' }}>{label}:</span>
-      <span className="mono truncate" style={{ color: 'var(--ink-2)' }}>
-        {proof.value}{proof.carrier && proof.carrier !== 'Other' ? ` (${proof.carrier})` : ''}
-      </span>
-    </div>
-  )
-}
+import { ProofBadge } from './ProofBadge'
 
 interface Props {
   orderKey: `0x${string}`
