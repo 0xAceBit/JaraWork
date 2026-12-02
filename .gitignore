@@ -1,5 +1,6 @@
 # Dependencies
-node_modules/
+# no trailing slash on purpose: a folder AND a link named node_modules must both stay out of Git
+node_modules
 
 # Environment variables — never commit secrets
 .env

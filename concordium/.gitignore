@@ -1,3 +1,4 @@
+node_modules
 .data/
 
 # Keep the live test logs. They are evidence: addresses and transaction hashes only, no keys.
