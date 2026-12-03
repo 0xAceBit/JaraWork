@@ -1,0 +1,33 @@
+Live shipment tracking: what was checked in production (2026-12-03)
+===================================================================
+Provider: 17TRACK (api.17track.net, v2.4). The API key is set only on the validator service; nothing here shows it.
+
+1. The validator service reports live tracking
+   GET https://jarawork-agent.onrender.com/health  ->  {"ok":true,"tracking":"live", ...}
+   The page's "Shipment tracking" row reads this field. (Without a key the field is "demo".)
+
+2. A real lookup, through the public route
+   GET /track?number=1Z999AA10123456784&carrier=UPS
+   state        info_received
+   carrier      UPS
+   lastEvent    2026-11-23T13:12:41Z, "Label Created, Shipper created a label, UPS has not received the package yet.", Germany
+   live         true      source 17TRACK
+   First call took 2.5 seconds: ask, register the number once, wait, ask again.
+   This is UPS's documentation example number. It is a real record at the carrier, "label created", and not a delivered parcel.
+
+3. Asking again is free
+   The same request again took 0.117 seconds and returned the identical fetchedAt (2026-12-03T09:32:30.623Z): served from memory, no second call to the provider.
+
+4. The live app, for an order, with no number supplied by the browser
+   GET https://jarawork.online/api/order-tracking/0xc715...a420   (the 2026-12-03 test order, whose proof is the number above)
+   The agent read the tracking number from the order on the chain, asked the validator service, and returned the same record: state info_received, live true, source 17TRACK.
+   GET /api/order-tracking/not-a-key  ->  HTTP 400.
+   A key that is not an order  ->  HTTP 502 "The order could not be read right now." (the chain read fails; it is not remembered).
+
+5. The deployed pages carry the new features
+   The validator page contains the "Track a shipment" card. The live app's script contains the "Live status" button and the relabelled "Carrier site" link.
+
+What this does NOT show yet
+  - A DELIVERED parcel. The number used is a label-created example. A delivered result and a paid verdict that says simulated:false need a real delivered tracking number.
+  - A paid verdict using the live lookup. The unit tests cover it (a live "delivered" answer gives a verdict with simulated:false), but no real delivered order has gone through the gate since the key was added.
+  - That a delivered status belongs to THIS order: a worker could submit someone else's delivered number. Not yet checked.

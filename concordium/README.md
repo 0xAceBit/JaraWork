@@ -186,6 +186,8 @@ Scripts only:
 
 **Settings** are in the table above (`TRACKING_API_KEY` and the three `TRACK_` settings). The live app needs no new setting: it reuses `PROOF_GATE_URL` and `PROOF_GATE_SECRET`, and the "Live status" button works whether or not the proof gate itself is on.
 
+**Checked in production on 2026-12-03.** A real lookup through the public route, a repeat that was served from memory, and the live app's status for a real order all worked ([trajectory/live-tracking-2026-12-03.txt](trajectory/live-tracking-2026-12-03.txt)). That file also lists what is not yet shown: a delivered parcel, and a paid verdict that used the live lookup.
+
 **Honest limits.**
 
 - 17TRACK's documentation (read on 2026-12-03) gives new accounts a one-time allowance of 200 tracking numbers. Beyond that a paid plan is needed.
@@ -274,6 +276,7 @@ Finding-level detail, including what was fixed and what is still open, is in [do
 | A recorded paid run of four orders, with the decisions and who paid what | [trajectory/judge-demo-2026-11-17.txt](trajectory/judge-demo-2026-11-17.txt) | Read it, or rerun with `--pay` |
 | The end-to-end run against testnet, including the attacks it refuses | [trajectory/x402/e2e-2026-11-17T13-50-45-895Z.log](trajectory/x402/e2e-2026-11-17T13-50-45-895Z.log) | Rerun [scripts/x402-e2e.ts](scripts/x402-e2e.ts) |
 | Every registry request and response from the registration | [trajectory/registry/transcript.jsonl](trajectory/registry/transcript.jsonl) | Read it |
+| Live shipment tracking checked in production: a real 17TRACK lookup, a free repeat, and the live app's status for a real order | [trajectory/live-tracking-2026-12-03.txt](trajectory/live-tracking-2026-12-03.txt) | Read it, or ask the same addresses; it also says what is not yet shown |
 | The first real shadow check: a delivered Arc order, asked about 14 seconds later, paid in CCD and left to the timer | [trajectory/shadow-first-check-2026-12-03.txt](trajectory/shadow-first-check-2026-12-03.txt) | The payment is in `trajectory/evidence.json`; `node scripts/verify-evidence.ts` checks it |
 | A local gate paying the public validator for three real orders, a free repeat, and two refused unauthorised calls | [trajectory/gate-live-2026-11-30.txt](trajectory/gate-live-2026-11-30.txt) | The three payments are in `trajectory/evidence.json`; `node scripts/verify-evidence.ts` checks them |
 | What was done in each working session, including the mistakes | [trajectory/](trajectory/) (`run-01.md` onward) | Read it |
