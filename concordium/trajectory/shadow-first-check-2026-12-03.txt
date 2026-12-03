@@ -28,6 +28,12 @@ The payment, checked on the Concordium chain (node scripts/verify-evidence.ts)
 
 The agent's recent-actions log stays empty: shadow results are deliberately not written to the public log.
 
-Pending checks (to be appended, not assumed)
-  - the payer account was at nonce 38 with 19724 CCD before the live app was redeployed; a second payment would raise the nonce
+After the live app was redeployed (2026-12-03T08:36Z): asking again did not pay again
+  The live app's own record of the check is kept in memory, so a restart empties it. It re-asked the gate and received the SAME answer:
+    checkedAt  2026-12-03T08:31:12Z   (unchanged: the answer is the original one)
+    recordedAt 2026-12-03T08:36:31Z   (was 08:31:21Z: the agent recorded it again after the restart)
+    paymentTx  da75685866...e2f2a276 (unchanged)
+  The payer account was still at nonce 38 with 19724 CCD, so no second payment was made.
+
+Still pending
   - the order should be released by the normal timer at about 2026-12-04T08:30:58Z, exactly as without shadow mode
