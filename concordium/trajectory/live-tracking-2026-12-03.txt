@@ -30,4 +30,4 @@ Provider: 17TRACK (api.17track.net, v2.4). The API key is set only on the valida
 What this does NOT show yet
   - A DELIVERED parcel. The number used is a label-created example. A delivered result and a paid verdict that says simulated:false need a real delivered tracking number.
   - A paid verdict using the live lookup. The unit tests cover it (a live "delivered" answer gives a verdict with simulated:false), but no real delivered order has gone through the gate since the key was added.
-  - That a delivered status belongs to THIS order: a worker could submit someone else's delivered number. Not yet checked.
+  - That a delivered status belongs to THIS order. Only one case is checked: a parcel delivered BEFORE the order was claimed is flagged without paying (unit tested, not yet seen on a real order). A worker could still submit someone else's parcel that was delivered after the claim.

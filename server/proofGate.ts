@@ -72,7 +72,8 @@ export function sanitizeGateAnswer(raw: unknown, orderKey: string, recordedAt: n
 /** Answers that mean "try again later", not "this is the answer". */
 function isTransient(record: ProofCheckRecord, raw: unknown): boolean {
   const cached = typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>).cached === true
-  if (record.paid || cached) return false
+  // A parcel delivered before the order was claimed is a final finding the gate reaches without paying, so it is not "try again later".
+  if (record.paid || cached || record.code === 'DELIVERED_BEFORE_ORDER') return false
   return true
 }
 
@@ -93,7 +94,8 @@ export interface ProofGateOptions {
 
 export interface ProofGate {
   /** Ask about an order once, in the background. Returns immediately and never throws. */
-  schedule(orderKey: string, proof: string): void
+  /** `notBefore` is when the order was claimed (ISO). The gate uses it to rule out a parcel delivered before the order existed. */
+  schedule(orderKey: string, proof: string, notBefore?: string): void
   get(orderKey: string): ProofCheckRecord | undefined
   snapshot(): { mode: 'off' | 'shadow'; active: boolean; recorded: number; pending: number }
 }
@@ -129,14 +131,14 @@ export function createProofGate(options: ProofGateOptions): ProofGate {
     log(`Proof check for ${key.slice(0, 10)} did not complete (${why}); it will be tried again later.`)
   }
 
-  async function ask(key: string, proof: string): Promise<void> {
+  async function ask(key: string, proof: string, notBefore: string | undefined): Promise<void> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
       const res = await fetchFn(`${options.url}/gate/check`, {
         method: 'POST',
         headers: { authorization: `Bearer ${options.secret}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ orderKey: key, proof }),
+        body: JSON.stringify({ orderKey: key, proof, ...(notBefore !== undefined ? { notBefore } : {}) }),
         signal: controller.signal,
       })
       if (res.status === 401 || res.status === 404) {
@@ -162,7 +164,7 @@ export function createProofGate(options: ProofGateOptions): ProofGate {
   }
 
   return {
-    schedule(orderKey, proof) {
+    schedule(orderKey, proof, notBefore) {
       try {
         if (!active || now() < pausedUntil) return
         if (!ORDER_KEY.test(orderKey) || typeof proof !== 'string' || proof.trim() === '' || proof.length > 1024) return
@@ -172,7 +174,9 @@ export function createProofGate(options: ProofGateOptions): ProofGate {
         // At most backoff.length + 1 attempts per order, each after its waiting time.
         if (entry !== undefined && (entry.count > backoff.length || now() < entry.nextAt)) return
         inFlight.add(key)
-        void ask(key, proof).catch(() => undefined)
+        // A claim time is passed on only when it is a real date; anything else is simply left out.
+        const claimedAt = typeof notBefore === 'string' && notBefore.length <= 40 && Number.isFinite(Date.parse(notBefore)) ? new Date(notBefore).toISOString() : undefined
+        void ask(key, proof, claimedAt).catch(() => undefined)
       } catch {
         // Nothing here may ever reach the release loop.
       }

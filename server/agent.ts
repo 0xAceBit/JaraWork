@@ -613,7 +613,7 @@ async function processAutoRelease() {
     const o = await readOrderFields(key).catch(() => null)
     if (!o || o.status !== 2) continue
     // Shadow mode: ask the validator in the background. Not awaited, never throws, and its answer is never read here.
-    proofGate.schedule(key, o.deliveryProof)
+    proofGate.schedule(key, o.deliveryProof, o.claimedAt > 0n ? new Date(Number(o.claimedAt) * 1000).toISOString() : undefined)
     if (now - o.completedAt < BigInt(AUTO_RELEASE_DELAY_S)) continue
     if ((autoActionRetryAt.get(`release:${key}`) ?? 0) > Date.now()) continue
 

@@ -12,6 +12,7 @@ const KEY2 = `0x${'cd'.repeat(32)}`
 const PROOF = JSON.stringify({ type: 'tracking', value: '1Z999AA10123456784', carrier: 'UPS', note: '' })
 const SECRET = 'shh-'.repeat(10)
 
+const bodyText = (init: RequestInit | undefined): string => (typeof init?.body === 'string' ? init.body : '')
 const answer = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   orderKey: KEY, outcome: 'DEFER_TO_TIMER', code: 'SIMULATED_EVIDENCE', reason: 'Simulated evidence cannot release funds.', kind: 'tracking',
   simulated: true, evidenceHash: 'a'.repeat(64), paid: true, paymentTx: 'b'.repeat(64), checkedAt: '2026-11-30T12:00:00.000Z', ...over,
@@ -27,7 +28,7 @@ function harness(handler: (n: number) => Response | Promise<Response>, over: Par
   const gate = createProofGate({
     mode: 'shadow', url: 'https://gate.example', secret: SECRET, now: () => clock.t, log: (m) => logs.push(m), backoffMs: [10_000, 20_000],
     fetchFn: (url, init) => {
-      calls.push({ url: String(url), init: init ?? {} })
+      calls.push({ url: typeof url === 'string' ? url : url instanceof URL ? url.href : url.url, init: init ?? {} })
       return Promise.resolve(handler(calls.length))
     },
     ...over,
@@ -64,7 +65,7 @@ void describe('asking once and keeping the answer', () => {
     assert.equal(h.calls[0]?.url, 'https://gate.example/gate/check')
     const headers = h.calls[0]?.init.headers as Record<string, string>
     assert.equal(headers.authorization, `Bearer ${SECRET}`)
-    assert.deepEqual(JSON.parse(String(h.calls[0]?.init.body)), { orderKey: KEY, proof: PROOF })
+    assert.deepEqual(JSON.parse(bodyText(h.calls[0]?.init)), { orderKey: KEY, proof: PROOF })
     const record = h.gate.get(KEY)
     assert.equal(record?.outcome, 'DEFER_TO_TIMER')
     assert.equal(record?.paid, true)
@@ -232,5 +233,45 @@ void describe('it can never disturb the release loop', () => {
     release(reply(200, answer()))
     await settle()
     assert.equal(h.gate.snapshot().pending, 0)
+  })
+})
+
+void describe('the claim time, and a finding made without paying', () => {
+  const sent = (h: Harness): Record<string, unknown> => JSON.parse(bodyText(h.calls[0]?.init)) as Record<string, unknown>
+
+  void it('passes the claim time on as a clean ISO time, and leaves it out when it is missing or not a date', async () => {
+    const withTime = harness(() => reply(200, answer()))
+    withTime.gate.schedule(KEY, PROOF, '2026-12-03T09:00:00+01:00')
+    await settle()
+    assert.equal(sent(withTime).notBefore, '2026-12-03T08:00:00.000Z')
+
+    for (const bad of [undefined, 'yesterday', '', 'x'.repeat(60)]) {
+      const h = harness(() => reply(200, answer()))
+      h.gate.schedule(KEY, PROOF, bad)
+      await settle()
+      assert.equal(h.calls.length, 1, `still asked: ${String(bad)}`)
+      assert.ok(!('notBefore' in sent(h)), `left out: ${String(bad)}`)
+    }
+  })
+
+  void it('records "delivered before the order was claimed" even though nothing was paid, because it is a final finding', async () => {
+    const found = answer({ outcome: 'FLAG_FOR_REVIEW', code: 'DELIVERED_BEFORE_ORDER', reason: 'The carrier reports this parcel as delivered before the order was claimed.', simulated: false, paid: false, paymentTx: undefined })
+    const h = harness(() => reply(200, found))
+    h.gate.schedule(KEY, PROOF, '2026-12-03T08:00:00Z')
+    await settle()
+    const record = h.gate.get(KEY)
+    assert.equal(record?.code, 'DELIVERED_BEFORE_ORDER')
+    assert.equal(record?.outcome, 'FLAG_FOR_REVIEW')
+    assert.equal(record?.paid, false)
+    h.gate.schedule(KEY, PROOF, '2026-12-03T08:00:00Z')
+    await settle()
+    assert.equal(h.calls.length, 1, 'asked once')
+  })
+
+  void it('still treats any OTHER unpaid answer as "try again later"', async () => {
+    const h = harness(() => reply(200, answer({ outcome: 'DEFER_TO_TIMER', code: 'GATE_ERROR', paid: false, paymentTx: undefined, evidenceHash: undefined })))
+    h.gate.schedule(KEY, PROOF, '2026-12-03T08:00:00Z')
+    await settle()
+    assert.equal(h.gate.get(KEY), undefined)
   })
 })

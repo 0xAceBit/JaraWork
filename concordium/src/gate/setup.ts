@@ -23,6 +23,8 @@ export type GateSetup = { enabled: true; gate: Gate; secret: string } | { enable
 export interface GateSetupOptions {
   /** The Agent Card file, used to find the endpoint the validator vouches for. */
   cardFile: string
+  /** Live shipment tracking for the gate's free pre-payment check. Optional. */
+  tracking?: import('../tracking/types.ts').TrackingService
   /** Does this key belong to this account? Replaceable in tests. */
   keyBelongs?: (address: string, privateKey: string) => Promise<boolean>
   log?: (event: string, data: Record<string, unknown>) => void
@@ -104,6 +106,6 @@ export async function createGateFromEnv(env: Env, options: GateSetupOptions): Pr
       return (await buyer).validate(proof, orderRef)
     },
   })
-  const gate = createGate({ badge, verify, payerFor, paidLog: new PaidLog(join(dataDir, 'gate-paid.jsonl')), results: new GateResultStore(join(dataDir, 'gate-results.jsonl')), log })
+  const gate = createGate({ badge, verify, payerFor, paidLog: new PaidLog(join(dataDir, 'gate-paid.jsonl')), results: new GateResultStore(join(dataDir, 'gate-results.jsonl')), ...(options.tracking !== undefined ? { tracking: options.tracking } : {}), log })
   return { enabled: true, gate, secret }
 }

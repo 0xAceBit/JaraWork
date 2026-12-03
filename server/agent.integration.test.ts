@@ -24,6 +24,9 @@ const KEY: `0x${string}` = `0x${'4b'.repeat(32)}`
 const SECRET = 'integration-secret-'.repeat(3)
 const PROOF = JSON.stringify({ type: 'tracking', value: '1Z999AA10123456784', carrier: 'UPS', note: 'left at door' })
 const sel = (sig: string): string => toFunctionSelector(sig)
+/** One fixed "now" for the fake chain, so the test can state the exact claim time the agent must pass on. */
+const NOW_S = Math.floor(Date.now() / 1000)
+const CLAIMED_ISO = new Date((NOW_S - 300000) * 1000).toISOString()
 
 function listen(handler: (req: IncomingMessage, body: string) => { status: number; body: unknown }): Promise<{ server: Server; url: string; requests: { headers: IncomingMessage['headers']; body: string }[] }> {
   const requests: { headers: IncomingMessage['headers']; body: string }[] = []
@@ -42,7 +45,7 @@ function listen(handler: (req: IncomingMessage, body: string) => { status: numbe
 
 /** A node that knows one delivered order, three days old, with a proof. `chainId` lets a test make it the wrong chain. */
 function fakeChain(chainId: number): ReturnType<typeof listen> {
-  const now = Math.floor(Date.now() / 1000)
+  const now = NOW_S
   const order = encodeAbiParameters(
     [{ type: 'tuple', components: [
       { name: 'orderId', type: 'string' }, { name: 'title', type: 'string' }, { name: 'description', type: 'string' }, { name: 'sourceMarketplace', type: 'string' },
@@ -115,7 +118,7 @@ void describe('the real agent against a fake chain', () => {
       assert.ok(await until(() => gate.requests.length >= 1), 'the gate was never asked')
       assert.equal(gate.requests.length, 1, 'asked exactly once')
       assert.equal(gate.requests[0]?.headers.authorization, `Bearer ${SECRET}`)
-      assert.deepEqual(JSON.parse(gate.requests[0]?.body ?? '{}'), { orderKey: KEY, proof: PROOF }, 'the proof sent is the one read from the chain')
+      assert.deepEqual(JSON.parse(gate.requests[0]?.body ?? '{}'), { orderKey: KEY, proof: PROOF, notBefore: CLAIMED_ISO }, 'the proof and the claim time sent are the ones read from the chain')
 
       assert.ok(await until(async () => (await getJson(`http://127.0.0.1:${run.port}/api/proof-check/${KEY}`)).status === 200), 'the answer was not recorded')
       const rec = (await getJson(`http://127.0.0.1:${run.port}/api/proof-check/${KEY}`)).body

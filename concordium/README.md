@@ -161,6 +161,7 @@ Scripts only:
 | An unconfigured paid service is closed, and a "durable ledger" claim is checked. | [src/payments/config.ts](src/payments/config.ts) | [test/payments.config.test.ts](test/payments.config.test.ts) |
 | The demo order store cannot be pointed at a real escrow: it refuses to start if any mainnet setting is present. | [src/buyer/orderStore.ts](src/buyer/orderStore.ts) | [test/buyer.decide.test.ts](test/buyer.decide.test.ts) |
 | The gate answers only callers that hold a secret (compared in constant time), asks one check at a time, and remembers only answers that were paid for, so asking again never pays twice. | [src/gate/gateHttp.ts](src/gate/gateHttp.ts), [src/gate/gate.ts](src/gate/gate.ts) | [test/gate.test.ts](test/gate.test.ts), [test/gate.http.test.ts](test/gate.http.test.ts), [trajectory/gate-live-2026-11-30.txt](trajectory/gate-live-2026-11-30.txt) |
+| The gate does not pay to check a parcel that live tracking shows was delivered before the order was claimed, and never decides this from demo data, a failed lookup or anything unclear. | [src/gate/gate.ts](src/gate/gate.ts) | [test/gate.precheck.test.ts](test/gate.precheck.test.ts) |
 | The live agent's proof-gate client is shadow only: it never throws into the release loop, believes nothing the gate says without checking it, asks once per order, and pauses for an hour if the gate refuses its secret. | [server/proofGate.ts](../server/proofGate.ts) | [server/proofGate.test.ts](../server/proofGate.test.ts), [server/agent.integration.test.ts](../server/agent.integration.test.ts) |
 
 ## Live shipment tracking
@@ -186,12 +187,14 @@ Scripts only:
 
 **Settings** are in the table above (`TRACKING_API_KEY` and the three `TRACK_` settings). The live app needs no new setting: it reuses `PROOF_GATE_URL` and `PROOF_GATE_SECRET`, and the "Live status" button works whether or not the proof gate itself is on.
 
+**Ruling out an old parcel.** When the live agent asks the gate about an order, it also sends the time the order was claimed. If live tracking says the parcel was delivered before that time, the gate flags the order for review and does not pay the validator, because that parcel cannot be the delivery for this order (code `DELIVERED_BEFORE_ORDER`, [src/gate/gate.ts](src/gate/gate.ts)). It uses live data only, never demo data, and when anything is unclear it carries on and asks the validator as usual. In shadow mode this is advice for the administrator and changes nothing about payment.
+
 **Checked in production on 2026-12-03.** A real lookup through the public route, a repeat that was served from memory, and the live app's status for a real order all worked ([trajectory/live-tracking-2026-12-03.txt](trajectory/live-tracking-2026-12-03.txt)). That file also lists what is not yet shown: a delivered parcel, and a paid verdict that used the live lookup.
 
 **Honest limits.**
 
 - 17TRACK's documentation (read on 2026-12-03) gives new accounts a one-time allowance of 200 tracking numbers. Beyond that a paid plan is needed.
-- A delivered status shows that a parcel with that number was delivered, not that it is this order's parcel. A worker could submit someone else's delivered number. Checking the delivery date against when the order was claimed would catch the simplest case, and it is not built yet.
+- A delivered status shows that a parcel with that number was delivered, not that it is this order's parcel. The gate catches the simplest misuse (see "Ruling out an old parcel" below), but it cannot tell whose parcel it is.
 - Some carriers need a postal code or phone number as well. Those show "Needs more information".
 - UPS's documentation example number `1Z999AA10123456784` is not a real parcel. With a live key it shows "no carrier record yet".
 - 17TRACK sees the tracking numbers that are looked up.
@@ -254,7 +257,7 @@ Scripts only:
 
 This is what stands between the demo and a real deployment, most important first. Each item says what the code does today.
 
-1. **Real delivery evidence.** With a 17TRACK key the carrier status is live ([src/tracking/](src/tracking/)). Needed for production: a paid plan, since the free allowance is small; a way to prove the number belongs to this order, because a delivered parcel with that number does not show it is this order's parcel (a delivery dated before the order was claimed is not yet rejected); and a plan for carriers that need a postal code or phone number. The release policy still never releases early outside demo mode ([src/buyer/releasePolicy.ts](src/buyer/releasePolicy.ts)).
+1. **Real delivery evidence.** With a 17TRACK key the carrier status is live ([src/tracking/](src/tracking/)). Needed for production: a paid plan, since the free allowance is small; a stronger way to prove the number belongs to this order, because a delivered parcel with that number does not show it is this order's parcel (only a delivery dated before the order was claimed is rejected); and a plan for carriers that need a postal code or phone number. The release policy still never releases early outside demo mode ([src/buyer/releasePolicy.ts](src/buyer/releasePolicy.ts)).
 2. **Durable payment memory.** The ledger is one local file read by one process ([src/payments/ledger.ts](src/payments/ledger.ts)). The public service reports `ledgerDurable: false` at `/x402/status`, so a restart resets replay protection and the payer caps. Needed: a persistent disk with `X402_LEDGER_DURABLE=true`, or a database; more than one instance is not supported.
 3. **Key custody.** The sponsor key is an environment variable ([src/payments/config.ts](src/payments/config.ts)), and the agent owner is also the payee ([trajectory/evidence.json](trajectory/evidence.json)). Needed: a managed secrets store, separate owner, payee and sponsor keys, and rotation.
 4. **Trust in verdicts.** A verdict is unsigned and the evidence hash only proves consistency ([src/buyer/decide.ts](src/buyer/decide.ts)). A validator can still be wrong or dishonest. Needed: signed verdicts and more than one independent validator.

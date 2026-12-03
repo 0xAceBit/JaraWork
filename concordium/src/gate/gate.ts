@@ -13,6 +13,8 @@ import { dirname } from 'node:path'
 import { decideRelease, type DecideDeps, type Outcome } from '../buyer/decide.ts'
 import { StubOrderStore } from '../buyer/orderStore.ts'
 import type { PaidLog } from '../buyer/paidLog.ts'
+import { parseProof } from '../service/envelope.ts'
+import type { TrackingService } from '../tracking/types.ts'
 
 /** The same limit the validator applies to a proof. */
 export const MAX_GATE_PROOF_CHARS = 1024
@@ -22,17 +24,27 @@ export interface GateRequest {
   orderKey: string
   /** The exact deliveryProof string stored on the order. */
   proof: string
+  /**
+   * Optional ISO time the order was claimed. A parcel the carrier reports as delivered BEFORE this time cannot be the delivery
+   * for this order, so the gate does not pay to check it. Only live tracking data is ever used for this.
+   */
+  notBefore?: string
 }
 
 export type ParsedGateRequest = { ok: true; value: GateRequest } | { ok: false; reason: string }
 
 export function parseGateRequest(body: unknown): ParsedGateRequest {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, reason: 'The body must be a JSON object.' }
-  const { orderKey, proof } = body as Record<string, unknown>
+  const { orderKey, proof, notBefore } = body as Record<string, unknown>
   if (typeof orderKey !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(orderKey)) return { ok: false, reason: 'orderKey must be 0x followed by 64 hex characters.' }
   if (typeof proof !== 'string' || proof.trim() === '') return { ok: false, reason: 'proof must be a non-empty string.' }
   if (proof.length > MAX_GATE_PROOF_CHARS) return { ok: false, reason: `proof is longer than ${MAX_GATE_PROOF_CHARS} characters.` }
-  return { ok: true, value: { orderKey: orderKey.toLowerCase(), proof } }
+  let claimedAt: string | undefined
+  if (notBefore !== undefined) {
+    if (typeof notBefore !== 'string' || notBefore.length > 40 || Number.isNaN(Date.parse(notBefore))) return { ok: false, reason: 'notBefore must be an ISO date and time.' }
+    claimedAt = new Date(notBefore).toISOString()
+  }
+  return { ok: true, value: { orderKey: orderKey.toLowerCase(), proof, ...(claimedAt !== undefined ? { notBefore: claimedAt } : {}) } }
 }
 
 /** A short, stable reference for the validator's logs: 40 hex characters of the order key. */
@@ -104,6 +116,8 @@ export interface GateOptions {
   payerFor: DecideDeps['payerFor']
   paidLog: PaidLog
   results: GateResultStore
+  /** Live shipment tracking, used before paying to rule out a parcel that was delivered before the order existed. */
+  tracking?: TrackingService
   now?: () => Date
   log?: (event: string, data: Record<string, unknown>) => void
 }
@@ -118,6 +132,33 @@ export function createGate(options: GateOptions): Gate {
   // One check at a time: two payments from the same account at once would collide on its sequence number.
   let tail: Promise<unknown> = Promise.resolve()
 
+  /**
+   * Free, and before any payment: if live tracking says the parcel was delivered before the order was claimed, there is nothing
+   * to pay for. Demo data, a lookup that fails, or anything unclear never decides this: the gate simply carries on and asks.
+   */
+  async function deliveredBeforeClaim(request: GateRequest, base: Pick<GateResult, 'orderKey' | 'orderRef' | 'proofSha256' | 'checkedAt'>): Promise<GateResult | null> {
+    if (options.tracking === undefined || request.notBefore === undefined) return null
+    const parsed = parseProof(request.proof)
+    if (!parsed.ok || parsed.envelope.type !== 'tracking') return null
+    try {
+      const info = await options.tracking.track(parsed.envelope.value, parsed.envelope.carrier)
+      if (!info.live || info.state !== 'delivered' || info.deliveredAt === null) return null
+      if (!(Date.parse(info.deliveredAt) < Date.parse(request.notBefore))) return null
+      return {
+        ...base,
+        outcome: 'FLAG_FOR_REVIEW',
+        code: 'DELIVERED_BEFORE_ORDER',
+        reason: 'The carrier reports this parcel as delivered before the order was claimed, so it is probably not the delivery for this order.',
+        paid: false,
+        kind: 'tracking',
+        simulated: false,
+        evidenceHash: sha256(JSON.stringify({ number: info.number, deliveredAt: info.deliveredAt, notBefore: request.notBefore })),
+      }
+    } catch {
+      return null
+    }
+  }
+
   async function run(request: GateRequest): Promise<GateResult> {
     const orderRef = orderRefFor(request.orderKey)
     const proofSha256 = sha256(request.proof)
@@ -125,6 +166,12 @@ export function createGate(options: GateOptions): Gate {
     if (known !== undefined) return { ...known, paid: false, cached: true }
 
     const base = { orderKey: request.orderKey, orderRef, proofSha256, checkedAt: now().toISOString() }
+    const early = await deliveredBeforeClaim(request, base)
+    if (early !== null) {
+      options.results.put(early)
+      log('gate.precheck', { orderRef, code: early.code })
+      return early
+    }
     try {
       // A throwaway one-order store: the decision logic is shared with the rest of the buyer, nothing is kept.
       const store = new StubOrderStore([{ key: request.orderKey, orderRef, amountDisplay: 'n/a', proof: request.proof, status: 'Delivered' }])

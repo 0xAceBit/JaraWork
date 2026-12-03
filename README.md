@@ -116,6 +116,7 @@ JaraWork releases a worker's payment 24 hours after delivery. The **Proof Valida
 
 - **What workers and sellers see:** the same payment and timing as before, plus a safer proof display (links open only when the address is safe, the worker's note is shown, UPS and FedEx numbers link to the carrier).
 - **Live shipment status:** on an order whose delivery proof is a tracking number, a "Live status" button shows where the parcel really is (delivered, in transit, last event), from a live tracking service. It asks only when pressed. It needs no new setting on the live app: it reuses `PROOF_GATE_URL` and `PROOF_GATE_SECRET`. The validator's own page has a "Track a shipment" card for anyone.
+- **An old parcel is caught:** if live tracking shows a parcel was delivered before the order was claimed, the order is flagged for review. This is advice for the administrator and changes nothing about payment.
 - **What the administrator sees:** a "Validator check" line on a disputed order and a "Proof validator" row in the Agent tab. Advisory only.
 - **Settings on the live app** (all off unless `PROOF_GATE_MODE=shadow`): `PROOF_GATE_MODE`, `PROOF_GATE_URL`, `PROOF_GATE_SECRET`; optional `AGENT_RPC_URL`.
 - **Switch it off:** set `PROOF_GATE_MODE=off` or remove it.
