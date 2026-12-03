@@ -177,7 +177,7 @@ export default function OrderCard({
             <span>Posted {formatDate(order.createdAt)}</span>
           </div>
           {order.deliveryProof && (
-            <ProofBadge raw={order.deliveryProof} />
+            <ProofBadge raw={order.deliveryProof} orderKey={orderKey} />
           )}
         </div>
       </div>

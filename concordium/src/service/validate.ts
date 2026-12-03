@@ -77,6 +77,7 @@ async function examineTracking(envelope: ProofEnvelope, probes: Probes): Promise
   const note = probes.carrier.simulated ? SIMULATED_NOTE : ''
   if (lookup.status === 'delivered') return outcome('tracking', 'OK', `The carrier reports this parcel as delivered.${note}`, checks)
   if (lookup.status === 'in_transit') return outcome('tracking', 'NOT_CONFIRMED', `The carrier reports the parcel is not delivered yet.${note}`, checks, true)
+  if (lookup.status === 'pending') return outcome('tracking', 'NOT_CONFIRMED', `The carrier has no record of this parcel yet. Try again later.${note}`, checks, true)
   if (lookup.status === 'unavailable') return outcome('tracking', 'NOT_CONFIRMED', 'The carrier lookup is unavailable right now.', checks, true)
   return outcome('tracking', 'NOT_CONFIRMED', `The carrier has no record of this tracking number.${note}`, checks)
 }

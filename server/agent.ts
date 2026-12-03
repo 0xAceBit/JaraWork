@@ -19,6 +19,7 @@ import webpush from 'web-push'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, extname } from 'node:path'
 import { createProofGate } from './proofGate'
+import { createOrderTracking } from './orderTracking'
 import { createRpcClient, expectedChainId, rpcUrlsFor } from './rpc'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -52,6 +53,15 @@ const proofGate = createProofGate({
   url: (process.env.PROOF_GATE_URL ?? '').trim().replace(/\/+$/, ''),
   secret: process.env.PROOF_GATE_SECRET ?? '',
   log: (message) => console.log(`[Agent] [Proof] ${message}`),
+})
+
+// Live shipment status for an order (read-only). It uses the same validator service and secret as the proof gate, and only
+// ever asks about the tracking number on a real order, so strangers cannot spend the free tracking allowance through it.
+const orderTracking = createOrderTracking({
+  url: (process.env.PROOF_GATE_URL ?? '').trim().replace(/\/+$/, ''),
+  secret: process.env.PROOF_GATE_SECRET ?? '',
+  readProof: async (orderKey) => (await readOrderFields(orderKey))?.deliveryProof ?? null,
+  log: (message) => console.warn(`[Agent] ${message}`),
 })
 
 // Static file serving (production only — dev uses Vite)
@@ -793,6 +803,11 @@ Bun.serve({
       if (!/^0x[0-9a-fA-F]{64}$/.test(key)) return json({ error: 'Invalid order key' }, 400)
       const record = proofGate.get(key)
       return record ? json(record) : json({ error: 'No proof check recorded for this order' }, 404)
+    }
+
+    if (path.startsWith('/order-tracking/') && req.method === 'GET') {
+      const reply = await orderTracking.get(path.slice('/order-tracking/'.length))
+      return json(reply.body, reply.status)
     }
 
     // One-time wallet setup

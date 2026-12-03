@@ -15,7 +15,12 @@ import { clientKey, createRateLimiter } from './src/service/rateLimit.ts'
 import { previewProof } from './src/service/preview.ts'
 import { resolveServiceMode } from './src/payments/config.ts'
 import { createPaymentContext } from './src/payments/paymentContext.ts'
-import { handleGate } from './src/gate/gateHttp.ts'
+import { handleGate, handleGateTrack } from './src/gate/gateHttp.ts'
+import { createSeventeenTrack } from './src/tracking/seventeenTrack.ts'
+import { createLookupBudget, withCache } from './src/tracking/cache.ts'
+import { createSimulatedTracking } from './src/tracking/simulated.ts'
+import { trackingCarrierLookup } from './src/tracking/lookup.ts'
+import { cleanNumber, NUMBER_PATTERN } from './src/tracking/types.ts'
 import { createGateFromEnv } from './src/gate/setup.ts'
 
 // Local development only: on Render there is no .env file and the host provides the environment.
@@ -77,6 +82,26 @@ async function handle(req, res, ctx) {
       }
       return json(res, 200, previewProof(input))
     }
+    if (path === '/track') {
+      // A free, public lookup of one shipment. Cached, rate limited, and limited in how many NEW numbers it may add per day,
+      // because each new number uses one unit of the provider's free allowance.
+      if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
+      const decision = ctx.trackLimiter.take(clientKey(req.headers, req.socket.remoteAddress))
+      if (!decision.ok) { res.setHeader('retry-after', String(decision.retryAfterSeconds)); return json(res, 429, { error: 'too many requests' }) }
+      const query = new URL(req.url ?? '/', 'http://localhost').searchParams
+      const number = cleanNumber(query.get('number') ?? '')
+      const carrier = (query.get('carrier') ?? '').slice(0, 12)
+      if (!NUMBER_PATTERN.test(number)) return json(res, 400, { error: 'Enter a tracking number of 6 to 40 letters and digits.' })
+      res.setHeader('cache-control', 'no-store')
+      if (ctx.tracking.live && !ctx.trackBudget.allow(number, ctx.tracking.has(number, carrier))) {
+        return json(res, 200, { number, state: 'unavailable', carrier: null, deliveredAt: null, lastEvent: null, events: [], live: false, source: 'limit', fetchedAt: new Date().toISOString(), note: "Today's free live lookups are used up. Please try again tomorrow." })
+      }
+      return json(res, 200, await ctx.tracking.track(number, carrier))
+    }
+    if (path === '/gate/track') {
+      if (!ctx.gate) return json(res, 404, { error: 'not found' })
+      return await handleGateTrack(req, res, { tracking: ctx.tracking, secret: ctx.gate.secret, limiter: ctx.gateLimiter })
+    }
     if (path === '/gate/check') {
       // Closed (and silent about why) unless a gate is configured with a shared secret.
       if (!ctx.gate) return json(res, 404, { error: 'not found' })
@@ -119,6 +144,7 @@ async function handle(req, res, ctx) {
     if (path === '/health') {
       return json(res, 200, {
         ok: true,
+        tracking: ctx.tracking.live ? 'live' : 'demo',
         service: 'jarawork-concordium',
         runtime: `node ${process.version}`,
         network: NETWORK,
@@ -148,6 +174,9 @@ export function createAppServer(options = {}) {
     paymentStatus: options.paymentStatus,
     closedReason: options.closedReason,
     gate: options.gate,
+    tracking: options.tracking ?? withCache(createSimulatedTracking()),
+    trackBudget: options.trackBudget ?? createLookupBudget(Number(process.env.TRACK_NEW_NUMBERS_PER_DAY ?? 25)),
+    trackLimiter: options.trackLimiter ?? createRateLimiter({ perKeyLimit: Number(process.env.TRACK_RATE_LIMIT_PER_MIN ?? 20), globalLimit: Number(process.env.TRACK_RATE_LIMIT_GLOBAL_PER_MIN ?? 120), windowMs: 60_000 }),
     // The gate is for one caller (the live agent) and a handful of orders, so its budget is small.
     gateLimiter: options.gateLimiter ?? createRateLimiter({ perKeyLimit: Number(process.env.GATE_RATE_LIMIT_PER_MIN ?? 30), globalLimit: Number(process.env.GATE_RATE_LIMIT_GLOBAL_PER_MIN ?? 120), windowMs: 60_000 }),
     // Three separate budgets, so cheap spam cannot use up the budget of costly requests (see src/service/admission.ts).
@@ -183,10 +212,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Real link and IPFS checks by default; LIVE_LINK_CHECKS=false falls back to the labelled stubs.
   const probes = process.env.LIVE_LINK_CHECKS === 'false' ? createStubProbes() : createRealProbes(undefined, { gateways: gatewaysFromEnv(process.env.IPFS_GATEWAYS) })
   const log = (event, data) => console.log(JSON.stringify({ event, ...data }))
+  // Live shipment tracking needs a 17TRACK key. Without one the page and the validator use clearly labelled demo data.
+  const trackingKey = (process.env.TRACKING_API_KEY ?? '').trim()
+  const tracking = withCache(trackingKey !== '' ? createSeventeenTrack({ apiKey: trackingKey, log: (message) => log('tracking.warning', { message }) }) : createSimulatedTracking())
+  log(trackingKey !== '' ? 'tracking.live' : 'tracking.simulated', { note: trackingKey !== '' ? 'Shipment status comes from 17TRACK.' : 'No TRACKING_API_KEY: shipment status is demo data only.' })
   const gateSetup = await createGateFromEnv(process.env, { cardFile: new URL('./public/agent-card.json', import.meta.url).pathname, log })
   if (gateSetup.enabled) log('gate.ready', { note: 'POST /gate/check is open to callers that hold the shared secret.' })
   else if ((process.env.GATE_SHARED_SECRET ?? '') !== '') console.error(JSON.stringify({ event: 'gate.disabled', reason: gateSetup.reason }))
-  const server = createAppServer({ probes, ...(gateSetup.enabled ? { gate: { gate: gateSetup.gate, secret: gateSetup.secret } } : {}), ...(payments ? { wrap: payments.wrap, paymentStatus: payments.status } : {}), ...(closedReason === undefined ? {} : { closedReason }) })
+  const server = createAppServer({ probes: trackingKey !== '' ? { ...probes, carrier: trackingCarrierLookup(tracking) } : probes, tracking, ...(gateSetup.enabled ? { gate: { gate: gateSetup.gate, secret: gateSetup.secret } } : {}), ...(payments ? { wrap: payments.wrap, paymentStatus: payments.status } : {}), ...(closedReason === undefined ? {} : { closedReason }) })
   server.listen(PORT, () => console.log(`jarawork-concordium listening on :${PORT} (${NETWORK})`))
 
   // Render sends SIGTERM on redeploy; close cleanly instead of dropping requests.

@@ -6,9 +6,12 @@
  */
 
 export interface CarrierLookupResult {
-  status: 'delivered' | 'in_transit' | 'not_found' | 'unavailable'
+  /** `pending` means the carrier has no record yet, which for a new parcel is normal and can change within hours. */
+  status: 'delivered' | 'in_transit' | 'not_found' | 'pending' | 'unavailable'
   /** Date the carrier reports delivery, when known. Part of the hashed evidence. */
   deliveredOn?: string
+  /** The exact time the carrier reports delivery (ISO, UTC), when known. */
+  deliveredAt?: string
 }
 
 export interface CarrierLookup {

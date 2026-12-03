@@ -24,7 +24,7 @@ The tool is `validate_delivery_proof` ([src/service/mcp.ts](src/service/mcp.ts))
 
 | Proof | What is checked | Real or simulated | Code |
 | --- | --- | --- | --- |
-| tracking | Format rules: postal (UPU S10) numbers with their check digit, UPS-style numbers, common digit-only lengths. Then the carrier's delivery status. | Format is real. **Carrier status is simulated** from fixed fixtures. | [src/validator/tracking.ts](src/validator/tracking.ts), [src/service/probes.ts](src/service/probes.ts) |
+| tracking | Format rules: postal (UPU S10) numbers with their check digit, UPS-style numbers, common digit-only lengths. Then the carrier's delivery status. | Format is real. Carrier status is **live** (from 17TRACK) when `TRACKING_API_KEY` is set, and **simulated** from fixed fixtures when it is not. Every verdict says which. | [src/validator/tracking.ts](src/validator/tracking.ts), [src/tracking/](src/tracking/), [src/service/probes.ts](src/service/probes.ts) |
 | url | https only, port 443, public host names. Then a guarded request confirms the address responds. | Real. A pass means the address responds, nothing more. | [src/validator/url.ts](src/validator/url.ts), [src/service/realProbes.ts](src/service/realProbes.ts) |
 | ipfs | Content identifier structure (v0 and v1). Then retrieval through public gateways. | Real, but public gateways often answer 429, which is reported as unavailable. | [src/validator/ipfs.ts](src/validator/ipfs.ts), [src/service/realProbes.ts](src/service/realProbes.ts) |
 | text | Never passes. | Real. | [src/service/validate.ts](src/service/validate.ts) |
@@ -96,6 +96,8 @@ Put keys in `concordium/.env` (read at start, ignored by git), never in a comman
 | `/health` | Liveness | [server.mjs](server.mjs) |
 | `/chain` | Latest Concordium testnet block, read live | [server.mjs](server.mjs) |
 | `/gate/check` | Closed (404) unless a gate secret is set. With the secret: one decision about one delivery proof, for the live agent | [src/gate/gateHttp.ts](src/gate/gateHttp.ts) |
+| `/track` | Free and public: the live status of one shipment, by tracking number. Cached, rate limited, and limited in how many new numbers it may add per day | [src/tracking/cache.ts](src/tracking/cache.ts), [server.mjs](server.mjs) |
+| `/gate/track` | Closed (404) unless a gate secret is set. With the secret: the same lookup, for the live agent | [src/gate/gateHttp.ts](src/gate/gateHttp.ts) |
 
 ### Settings
 
@@ -132,6 +134,9 @@ Service ([server.mjs](server.mjs), [src/payments/config.ts](src/payments/config.
 | `GATE_MAX_PER_PAYMENT_MICRO`, `GATE_DAILY_MAX_MICRO` | The gate buyer's payment caps (15000000, 150000000). |
 | `GATE_DATA_DIR` | Where the gate keeps its memory of paid answers (`.data`). |
 | `GATE_RATE_LIMIT_PER_MIN`, `GATE_RATE_LIMIT_GLOBAL_PER_MIN` | The gate's own request budget, per client and overall (30, 120). |
+| `TRACKING_API_KEY` | A 17TRACK API key. Set: shipment status is live and verdicts on tracking numbers are not simulated. Unset: only built-in demo numbers work, and everything says so. |
+| `TRACK_NEW_NUMBERS_PER_DAY` | How many brand-new tracking numbers the public page may look up per UTC day, to protect the free allowance (25). Numbers already held are free. |
+| `TRACK_RATE_LIMIT_PER_MIN`, `TRACK_RATE_LIMIT_GLOBAL_PER_MIN` | Request budget of the public `/track` route, per client and overall (20, 120). |
 
 Scripts only:
 
@@ -157,6 +162,38 @@ Scripts only:
 | The demo order store cannot be pointed at a real escrow: it refuses to start if any mainnet setting is present. | [src/buyer/orderStore.ts](src/buyer/orderStore.ts) | [test/buyer.decide.test.ts](test/buyer.decide.test.ts) |
 | The gate answers only callers that hold a secret (compared in constant time), asks one check at a time, and remembers only answers that were paid for, so asking again never pays twice. | [src/gate/gateHttp.ts](src/gate/gateHttp.ts), [src/gate/gate.ts](src/gate/gate.ts) | [test/gate.test.ts](test/gate.test.ts), [test/gate.http.test.ts](test/gate.http.test.ts), [trajectory/gate-live-2026-11-30.txt](trajectory/gate-live-2026-11-30.txt) |
 | The live agent's proof-gate client is shadow only: it never throws into the release loop, believes nothing the gate says without checking it, asks once per order, and pauses for an hour if the gate refuses its secret. | [server/proofGate.ts](../server/proofGate.ts) | [server/proofGate.test.ts](../server/proofGate.test.ts), [server/agent.integration.test.ts](../server/agent.integration.test.ts) |
+
+## Live shipment tracking
+
+**What it is.** A way to see where a parcel really is from its tracking number. It asks 17TRACK, a service that reads the carriers, and shows a plain status. It is read-only and never touches a payment.
+
+**Where you see it.**
+
+- On this service's page: a "Track a shipment" card. Free and public.
+- On jarawork.online: a "Live status" button on any order whose delivery proof is a tracking number. It asks only when pressed ([src/components/LiveTracking.tsx](../src/components/LiveTracking.tsx)).
+- In every paid verdict: the carrier check uses the same lookup, and the verdict says `simulated: false` when the answer was live.
+
+**How a lookup works.** The client ([src/tracking/seventeenTrack.ts](src/tracking/seventeenTrack.ts)) asks 17TRACK about the number. If it does not know it yet, the number is registered once, which uses one unit of the free allowance, and asked again. Results usually appear within seconds and sometimes take minutes, so "no carrier record yet" is a normal answer for a new parcel. The page then re-checks a few times.
+
+**What protects the free allowance.**
+
+- Answers are remembered: a delivered parcel for a day, a moving one for 15 minutes, a pending one for a minute ([src/tracking/cache.ts](src/tracking/cache.ts)).
+- The public page may add only a limited number of new numbers per day. When it runs out it says so.
+- The live app never lets the browser supply a number. It sends an order key, and the agent reads the tracking number from that order on the chain ([server/orderTracking.ts](../server/orderTracking.ts)).
+- Every route is rate limited, and the one the agent uses needs the shared secret.
+
+**Without a key**, the page and the validator use clearly labelled demo data, and verdicts stay simulated.
+
+**Settings** are in the table above (`TRACKING_API_KEY` and the three `TRACK_` settings). The live app needs no new setting: it reuses `PROOF_GATE_URL` and `PROOF_GATE_SECRET`, and the "Live status" button works whether or not the proof gate itself is on.
+
+**Honest limits.**
+
+- 17TRACK's documentation (read on 2026-12-03) gives new accounts a one-time allowance of 200 tracking numbers. Beyond that a paid plan is needed.
+- A delivered status shows that a parcel with that number was delivered, not that it is this order's parcel. A worker could submit someone else's delivered number. Checking the delivery date against when the order was claimed would catch the simplest case, and it is not built yet.
+- Some carriers need a postal code or phone number as well. Those show "Needs more information".
+- UPS's documentation example number `1Z999AA10123456784` is not a real parcel. With a live key it shows "no carrier record yet".
+- 17TRACK sees the tracking numbers that are looked up.
+- The cache and the daily count live in memory and reset when the service restarts.
 
 ## Connecting it to the live JaraWork agent (shadow mode)
 
@@ -206,7 +243,7 @@ Scripts only:
 
 **Honest limits.**
 
-- Carrier delivery status is still simulated, so no check can justify releasing early, and shadow mode never does.
+- Carrier delivery status is live only when `TRACKING_API_KEY` is set on the validator service, and simulated otherwise. Shadow mode never releases early either way.
 - The gate's memory of paid answers and the agent's recorded checks are lost on a restart. After a restart the gate may pay for the same order once more, which costs test CCD only.
 - The gate pays from a testnet account. The CCD price of a check (7.5) now sits close to the sponsor's fee (about 5.8 on 2026-12-03), so the margin is thin.
 - The read-only result route is public, because the agent has no login.
@@ -215,7 +252,7 @@ Scripts only:
 
 This is what stands between the demo and a real deployment, most important first. Each item says what the code does today.
 
-1. **Real delivery evidence.** Carrier status comes from fixed fixtures ([src/service/probes.ts](src/service/probes.ts)), so every tracking verdict says `simulated`. Needed: a carrier integration with real credentials in place of the stub. Until then the release policy never releases early outside demo mode ([src/buyer/releasePolicy.ts](src/buyer/releasePolicy.ts)).
+1. **Real delivery evidence.** With a 17TRACK key the carrier status is live ([src/tracking/](src/tracking/)). Needed for production: a paid plan, since the free allowance is small; a way to prove the number belongs to this order, because a delivered parcel with that number does not show it is this order's parcel (a delivery dated before the order was claimed is not yet rejected); and a plan for carriers that need a postal code or phone number. The release policy still never releases early outside demo mode ([src/buyer/releasePolicy.ts](src/buyer/releasePolicy.ts)).
 2. **Durable payment memory.** The ledger is one local file read by one process ([src/payments/ledger.ts](src/payments/ledger.ts)). The public service reports `ledgerDurable: false` at `/x402/status`, so a restart resets replay protection and the payer caps. Needed: a persistent disk with `X402_LEDGER_DURABLE=true`, or a database; more than one instance is not supported.
 3. **Key custody.** The sponsor key is an environment variable ([src/payments/config.ts](src/payments/config.ts)), and the agent owner is also the payee ([trajectory/evidence.json](trajectory/evidence.json)). Needed: a managed secrets store, separate owner, payee and sponsor keys, and rotation.
 4. **Trust in verdicts.** A verdict is unsigned and the evidence hash only proves consistency ([src/buyer/decide.ts](src/buyer/decide.ts)). A validator can still be wrong or dishonest. Needed: signed verdicts and more than one independent validator.
@@ -253,6 +290,7 @@ The earlier end-to-end logs in [trajectory/x402/](trajectory/x402/) are kept on 
 | [src/payments/](src/payments/) | x402 paywall, facilitator, ledger, fee accounting, the buyer's payment policy |
 | [src/buyer/](src/buyer/) | Validator verification and the release decision |
 | [src/gate/](src/gate/) | The gate the live agent calls: one decision per delivery proof, secret-guarded |
+| [src/tracking/](src/tracking/) | Shipment tracking: the 17TRACK client, the cache and daily allowance, the demo fallback, and the adapter the validator uses |
 | [src/registry/](src/registry/) | Registry reads and the payee lookup |
 | [scripts/](scripts/) | Judge demo, evidence check, end-to-end run, and the registration steps in `scripts/registry/` |
 | [test/](test/) | Offline tests |

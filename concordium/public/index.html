@@ -54,6 +54,15 @@
     .out div { margin: 3px 0; }
     .out.good { border-left: 4px solid #1fa45a; padding: 4px 12px; background: #f1fbf5; border-radius: 6px; }
     .out.badc { border-left: 4px solid #d33; padding: 4px 12px; background: #fdf1f1; border-radius: 6px; }
+    .chip { display: inline-block; padding: 3px 11px; border-radius: 999px; font-weight: 700; font-size: 13.5px; background: #eee; color: #444; }
+    .chip.good { background: #dff5e7; color: #12703a; } .chip.info { background: #fdebd2; color: #9a4a05; } .chip.bad { background: #fbe0e0; color: #a12222; } .chip.muted { background: #eee8df; color: #6b5a45; }
+    .tag { font-size: 12px; margin-left: 8px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+    .tag.live { border-color: #1fa45a; color: #12703a; background: #f1fbf5; }
+    .track-out { margin-top: 12px; font-size: 14.5px; }
+    .track-out .latest { margin: 10px 0 4px; font-weight: 600; }
+    .track-out ul.tl { list-style: none; margin: 8px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
+    .track-out ul.tl li { margin: 0 0 8px; padding: 0; font-size: 13.5px; color: var(--muted); }
+    .track-out ul.tl li b { color: var(--ink); font-weight: 600; }
     footer { margin-top: 26px; font-size: 12.5px; color: var(--muted); }
     code { background: #fbeedd; padding: 1px 6px; border-radius: 6px; font-size: 12.5px; }
   </style>
@@ -69,19 +78,36 @@
     <h1 style="margin-top:14px">Delivery proof checks for <em>escrow orders</em></h1>
     <p class="lead">This service checks the proof a worker submits for a JaraWork order (a tracking number, a link or an IPFS hash) and answers pass or fail with a short reason.</p>
 
+    <section class="card" id="track-card">
+      <h2>Track a shipment</h2>
+      <p class="small">Paste the tracking number from a delivery. A live tracking service asks the carrier where the parcel is now. Free to use; each new number uses a small shared daily allowance, so lookups can pause when it runs out.</p>
+      <div class="form">
+        <input id="t-number" type="text" maxlength="40" placeholder="Tracking number" aria-label="Tracking number" autocomplete="off" spellcheck="false" />
+        <select id="t-carrier" aria-label="Carrier">
+          <option value="">Detect the carrier</option>
+          <option value="UPS">UPS</option>
+          <option value="FedEx">FedEx</option>
+          <option value="USPS">USPS</option>
+        </select>
+        <button id="t-go" type="button">Track</button>
+      </div>
+      <div class="samples">No parcel handy? <a href="#" id="t-demo">Use the demo number</a> (not a real parcel)</div>
+      <div id="t-out" class="track-out" role="status" aria-live="polite"></div>
+    </section>
+
     <section class="card">
       <h2>What it checks</h2>
       <ul>
         <li>Links: a real request checks that a secure, public address responds. Internal addresses are refused. It does not confirm what the page shows</li>
         <li>IPFS hashes: well-formed identifiers, then a real retrieval through public gateways, which often rate-limit servers (then it answers "try later" and is not charged)</li>
-        <li>Tracking numbers: format checked for real; carrier status is a simulated stub and says so</li>
+        <li>Tracking numbers: format checked for real. Delivery status comes from a live tracking service when one is switched on, and is labelled demo data when it is not</li>
         <li>Free text: never auto-approved</li>
-        <li>Release rule: a link that responds, or an IPFS file that exists, proves existence and not delivery, so the buyer does not release funds on it. Only a real carrier confirmation can, and that lookup is still simulated</li>
+        <li>Release rule: a link that responds, or an IPFS file that exists, proves existence and not delivery, so the buyer does not release funds on it. Only a real carrier confirmation can, and every verdict says whether that confirmation was live or demo data</li>
       </ul>
     </section>
 
     <section class="card">
-      <h2>Try a proof (free preview)</h2>
+      <h2>Check a proof's format (free, offline)</h2>
       <p class="small">This preview checks the <b>format only</b>, offline and free. The real check is paid (7.5 testnet CCD per call). It also asks the carrier, loads the link, fetches IPFS content and returns an evidence hash. Run it over MCP, or with the <a href="https://github.com/0xAceBit/JaraWork/blob/concordium-hackathon/concordium/scripts/judge-demo.ts">judge demo script</a>.</p>
       <div class="form">
         <select id="p-type" aria-label="Proof type">
@@ -107,6 +133,7 @@
       <h2>Live status</h2>
       <div class="row"><span>Service</span><span><i class="dot" id="d-health"></i><span id="v-health">checking...</span></span></div>
       <div class="row"><span>Network</span><span id="v-net">-</span></div>
+      <div class="row"><span>Shipment tracking</span><span id="v-track">checking...</span></div>
       <div class="row"><span>Latest testnet block</span><span id="v-block">checking...</span></div>
     </section>
 
@@ -161,6 +188,8 @@
         dot('bad');
         set('v-health', 'Unreachable');
       }
+      var trackEl = document.getElementById('v-track');
+      if (trackEl) trackEl.textContent = health && health.tracking === 'live' ? 'Live (17TRACK)' : health ? 'Demo data only' : 'unknown';
       set('v-block', chain ? String(chain.lastFinalizedBlockHeight || chain.height || chain.block || 'unknown') : 'unavailable');
     })();
   </script>
@@ -189,6 +218,70 @@
       });
       $('p-go').addEventListener('click', run);
       $('p-value').addEventListener('keydown', function (event) { if (event.key === 'Enter') run(); });
+    })();
+  </script>
+  <script>
+    (function () {
+      var LABELS = {
+        delivered: ['Delivered', 'good'], out_for_delivery: ['Out for delivery', 'info'], available_for_pickup: ['Ready for pickup', 'info'],
+        in_transit: ['In transit', 'info'], info_received: ['Label created, not moving yet', 'info'], delivery_failed: ['Delivery attempt failed', 'bad'],
+        exception: ['Problem with the delivery', 'bad'], expired: ['In transit for a long time', 'bad'], pending: ['No carrier record yet', 'muted'],
+        needs_more_info: ['Needs more information', 'muted'], unavailable: ['Not available right now', 'muted']
+      };
+      var out = document.getElementById('t-out');
+      var numberEl = document.getElementById('t-number');
+      var carrierEl = document.getElementById('t-carrier');
+      var timer = null;
+      function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+      function when(iso) { if (!iso) return ''; var d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); }
+      function clear() { while (out.firstChild) out.removeChild(out.firstChild); }
+      function say(text) { clear(); out.appendChild(el('div', 'small', text)); }
+      function render(j) {
+        clear();
+        var label = LABELS[j.state] || LABELS.unavailable;
+        var head = el('div');
+        head.appendChild(el('span', 'chip ' + label[1], label[0]));
+        head.appendChild(el('span', j.live ? 'tag live' : 'tag', j.live ? 'Live data, ' + String(j.source || 'tracking service') : 'Demo data, not a live lookup'));
+        out.appendChild(head);
+        var who = [j.carrier ? String(j.carrier) : '', j.deliveredAt ? 'delivered ' + when(j.deliveredAt) : ''].filter(Boolean).join(', ');
+        if (who) out.appendChild(el('div', 'latest', who));
+        var last = j.lastEvent;
+        if (last && last.text) out.appendChild(el('div', 'small', [String(last.text), last.place ? String(last.place) : '', when(last.at)].filter(Boolean).join(' - ')));
+        if (Array.isArray(j.events) && j.events.length > 1) {
+          var list = el('ul', 'tl');
+          j.events.slice(0, 5).forEach(function (ev) {
+            var li = el('li');
+            li.appendChild(el('b', '', when(ev.at) || 'Time unknown'));
+            li.appendChild(document.createTextNode(' ' + String(ev.text || '') + (ev.place ? ' (' + String(ev.place) + ')' : '')));
+            list.appendChild(li);
+          });
+          out.appendChild(list);
+        }
+        if (j.note) out.appendChild(el('div', 'small', String(j.note)));
+      }
+      async function run(attempt) {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+        var number = numberEl.value.trim();
+        if (!number) { say('Enter a tracking number first.'); return; }
+        if (attempt === 0) say('Checking with the carrier...');
+        try {
+          var res = await fetch('/track?number=' + encodeURIComponent(number) + '&carrier=' + encodeURIComponent(carrierEl.value));
+          if (res.status === 429) { say('Too many lookups. Please try again in a minute.'); return; }
+          if (res.status === 400) { say('That does not look like a tracking number. Use 6 to 40 letters and digits.'); return; }
+          if (!res.ok) { say('The tracking service did not answer. Please try again.'); return; }
+          var j = await res.json();
+          render(j);
+          if (j.state === 'pending' && attempt < 3) {
+            out.appendChild(el('div', 'small', 'Waiting for the carrier. Checking again in a few seconds...'));
+            timer = setTimeout(function () { void run(attempt + 1); }, 6000);
+          }
+        } catch (e) {
+          say('The tracking service did not answer. Please try again.');
+        }
+      }
+      document.getElementById('t-go').addEventListener('click', function () { void run(0); });
+      numberEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') void run(0); });
+      document.getElementById('t-demo').addEventListener('click', function (e) { e.preventDefault(); numberEl.value = '1Z999AA10123456784'; carrierEl.value = 'UPS'; void run(0); });
     })();
   </script>
 </body>

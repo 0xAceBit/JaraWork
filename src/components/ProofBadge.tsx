@@ -1,4 +1,5 @@
 import { Link2, Hash, Package, FileText, CheckCircle } from 'lucide-react'
+import { LiveTracking } from './LiveTracking'
 import { ipfsCid, ipfsGatewayUrl, parseDeliveryProof, safeLinkHref, trackingUrl, type ProofType } from '../lib/proof'
 
 const PROOF_ICONS: Record<ProofType, React.ReactNode> = {
@@ -39,7 +40,7 @@ function ProofNote({ note }: { note?: string }) {
 
 // A proof is stored on-chain, so it can contain anything. Every link below goes through the checks in
 // src/lib/proof.ts; a value that fails them is shown as plain text and is never clickable.
-export function ProofBadge({ raw }: { raw: string }) {
+export function ProofBadge({ raw, orderKey }: { raw: string; orderKey?: string }) {
   const proof = parseDeliveryProof(raw)
   if (!proof) return (
     <div className="flex items-center gap-1.5">
@@ -127,10 +128,11 @@ export function ProofBadge({ raw }: { raw: string }) {
             style={{ color: 'var(--accent)' }}
             onClick={e => e.stopPropagation()}
           >
-            Track
+            Carrier site
           </a>
         )}
       </div>
+      {proof.type === 'tracking' && orderKey ? <LiveTracking orderKey={orderKey} /> : null}
       {note}
     </div>
   )

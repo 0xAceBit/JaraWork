@@ -6,6 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { clientKey, type RateLimiter } from '../service/rateLimit.ts'
 import { parseGateRequest, type Gate } from './gate.ts'
+import { cleanNumber, NUMBER_PATTERN, type TrackingService } from '../tracking/types.ts'
 
 const MAX_BODY_BYTES = 8 * 1024
 
@@ -72,4 +73,34 @@ export async function handleGate(req: IncomingMessage, res: ServerResponse, opti
     return
   }
   reply(res, 200, await options.gate.check(parsed.value))
+}
+
+export interface GateTrackOptions {
+  tracking: TrackingService
+  secret: string
+  limiter: RateLimiter
+}
+
+/**
+ * POST /gate/track: the live agent asks for the tracking status of an order's number. Same secret as the gate.
+ * The agent only asks about numbers that belong to real orders, so this has no daily cap of its own; the cache still applies.
+ */
+export async function handleGateTrack(req: IncomingMessage, res: ServerResponse, options: GateTrackOptions): Promise<void> {
+  if (req.method !== 'POST') { res.setHeader('allow', 'POST'); return reply(res, 405, { error: 'method not allowed' }) }
+  const decision = options.limiter.take(clientKey(req.headers, req.socket.remoteAddress))
+  if (!decision.ok) { res.setHeader('retry-after', String(decision.retryAfterSeconds)); return reply(res, 429, { error: 'too many requests' }) }
+  const header = req.headers.authorization ?? ''
+  const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+  if (!secretMatches(token, options.secret)) return reply(res, 401, { error: 'unauthorized' })
+  let body: unknown
+  try {
+    body = JSON.parse(await readLimited(req, MAX_BODY_BYTES))
+  } catch (error) {
+    return reply(res, error instanceof RangeError ? 413 : 400, { error: error instanceof RangeError ? 'request too large' : 'the body must be JSON' })
+  }
+  const input = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
+  const number = cleanNumber(typeof input.number === 'string' ? input.number : '')
+  if (!NUMBER_PATTERN.test(number)) return reply(res, 400, { error: 'number must be 6 to 40 letters and digits' })
+  const carrier = typeof input.carrier === 'string' ? input.carrier.slice(0, 12) : ''
+  return reply(res, 200, await options.tracking.track(number, carrier))
 }

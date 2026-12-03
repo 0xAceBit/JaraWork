@@ -13,4 +13,7 @@ export function createAppServer(options?: {
   limiter?: import('./src/service/rateLimit.ts').RateLimiter
   paidLimiter?: import('./src/service/rateLimit.ts').RateLimiter
   previewLimiter?: import('./src/service/rateLimit.ts').RateLimiter
+  tracking?: import('./src/tracking/cache.ts').CachedTracking
+  trackBudget?: import('./src/tracking/cache.ts').LookupBudget
+  trackLimiter?: import('./src/service/rateLimit.ts').RateLimiter
 }): Server

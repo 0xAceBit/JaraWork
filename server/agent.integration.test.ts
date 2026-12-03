@@ -149,6 +149,32 @@ void describe('the real agent against a fake chain', () => {
     }
   })
 
+  void it('serves live shipment status for an order: reads its tracking number from the chain, asks the validator, and remembers the answer', async () => {
+    const chain = await fakeChain(5042)
+    const status = { number: 'X', state: 'delivered', carrier: 'UPS', deliveredAt: '2026-12-02T14:03:00Z', lastEvent: { at: '2026-12-02T14:03:00Z', text: 'Delivered', place: 'LAGOS' }, events: [], live: true, source: '17TRACK', fetchedAt: '2026-12-03T10:00:00Z', secretField: 'must not pass' }
+    const gate = await listen((req) => ({ status: 200, body: req.url === '/gate/track' ? status : answer }))
+    const run = await startAgent(chain.url, gate.url)
+    const url = `http://127.0.0.1:${run.port}/api/order-tracking`
+    try {
+      assert.ok(await until(() => run.log().includes('Chain check passed')), `no chain check: ${run.log().slice(-300)}`)
+      assert.equal((await getJson(`${url}/not-a-key`)).status, 400)
+      const first = await getJson(`${url}/${KEY}`)
+      assert.equal(first.status, 200)
+      assert.equal(first.body.state, 'delivered')
+      assert.equal(first.body.live, true)
+      assert.ok(!('secretField' in first.body), 'only known fields are passed on')
+      const asked = gate.requests.filter((r) => r.body.includes('1Z999AA10123456784') && !r.body.includes('orderKey'))
+      assert.equal(asked.length, 1)
+      assert.equal(asked[0]?.headers.authorization, `Bearer ${SECRET}`)
+      assert.deepEqual(JSON.parse(asked[0]?.body ?? '{}'), { number: '1Z999AA10123456784', carrier: 'UPS' }, 'the number is the one on the order, not one the browser sent')
+      assert.equal((await getJson(`${url}/${KEY}`)).status, 200)
+      assert.equal(gate.requests.filter((r) => !r.body.includes('orderKey')).length, 1, 'the second ask was served from memory')
+      assert.ok(!JSON.stringify(first.body).includes(SECRET) && !run.log().includes(SECRET))
+    } finally {
+      run.stop(); chain.server.close(); gate.server.close()
+    }
+  })
+
   void it('refuses to act, loudly, when it is pointed at the wrong chain (the original bug)', async () => {
     const chain = await fakeChain(5042002)
     const gate = await listen(() => ({ status: 200, body: answer }))

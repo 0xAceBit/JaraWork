@@ -31,6 +31,6 @@
       ]
     }
   },
-  "include": ["src", "scripts", "server/proofGate.ts", "server/proofGate.test.ts", "server/rpc.ts", "server/rpc.test.ts", "server/agent.integration.test.ts"]
+  "include": ["src", "scripts", "server/proofGate.ts", "server/proofGate.test.ts", "server/rpc.ts", "server/orderTracking.ts", "server/orderTracking.test.ts", "server/rpc.test.ts", "server/agent.integration.test.ts"]
 }
 

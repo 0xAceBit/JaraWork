@@ -115,6 +115,7 @@ JaraWork releases a worker's payment 24 hours after delivery. The **Proof Valida
 **It is connected in shadow mode, and it is off by default.** When switched on, the agent asks the validator about each delivered order and records the answer. **It never changes when or whether anyone is paid.** Escrow, worker pay and refunds stay in **USDC on Arc**. CCD is used only to pay the validator for a check, from a separate testnet account.
 
 - **What workers and sellers see:** the same payment and timing as before, plus a safer proof display (links open only when the address is safe, the worker's note is shown, UPS and FedEx numbers link to the carrier).
+- **Live shipment status:** on an order whose delivery proof is a tracking number, a "Live status" button shows where the parcel really is (delivered, in transit, last event), from a live tracking service. It asks only when pressed. It needs no new setting on the live app: it reuses `PROOF_GATE_URL` and `PROOF_GATE_SECRET`. The validator's own page has a "Track a shipment" card for anyone.
 - **What the administrator sees:** a "Validator check" line on a disputed order and a "Proof validator" row in the Agent tab. Advisory only.
 - **Settings on the live app** (all off unless `PROOF_GATE_MODE=shadow`): `PROOF_GATE_MODE`, `PROOF_GATE_URL`, `PROOF_GATE_SECRET`; optional `AGENT_RPC_URL`.
 - **Switch it off:** set `PROOF_GATE_MODE=off` or remove it.
