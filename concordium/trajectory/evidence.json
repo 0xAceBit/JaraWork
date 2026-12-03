@@ -98,6 +98,17 @@
         "to": "owner",
         "amountMicro": "7500000"
       }
+    },
+    {
+      "label": "first real shadow check, live agent to gate to validator (order c715218b)",
+      "hash": "da7568586624573b34d6b9d9254c62d35f58b14ec56cd6fcd5226b73f2e2a276",
+      "expect": {
+        "transactionType": "transfer",
+        "sender": "payer",
+        "sponsor": "sponsor",
+        "to": "owner",
+        "amountMicro": "7500000"
+      }
     }
   ]
 }

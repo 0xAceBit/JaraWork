@@ -188,6 +188,8 @@ Scripts only:
 - The administrator: a "Validator check" line on a disputed order, and a "Proof validator" row in the agent tab ([src/components/ValidatorCheck.tsx](../src/components/ValidatorCheck.tsx)). It is labelled advisory.
 - `GET /api/proof-check/<order key>` on the live app returns the recorded check. It is read-only, but **the agent has no login**, so anyone who knows an order key can read it. It only reflects what the order's public proof already shows.
 
+**It has run once for real.** On 2026-12-03 a worker delivered a real order, and 14 seconds later the live agent had asked the gate, which paid the validator 7.5 test CCD and returned `DEFER_TO_TIMER (SIMULATED_EVIDENCE)`. The payment is confirmed on the Concordium chain, and the order was left to the normal 24-hour timer ([trajectory/shadow-first-check-2026-12-03.txt](trajectory/shadow-first-check-2026-12-03.txt)).
+
 **Settings on the live app.** Everything is off unless `PROOF_GATE_MODE=shadow`.
 
 | Setting | Meaning (default) |
@@ -206,7 +208,7 @@ Scripts only:
 
 - Carrier delivery status is still simulated, so no check can justify releasing early, and shadow mode never does.
 - The gate's memory of paid answers and the agent's recorded checks are lost on a restart. After a restart the gate may pay for the same order once more, which costs test CCD only.
-- The gate pays from a testnet account. The CCD price of a check (7.5) now sits close to the sponsor's fee (about 5.7 on 2026-11-30), so the margin is thin.
+- The gate pays from a testnet account. The CCD price of a check (7.5) now sits close to the sponsor's fee (about 5.8 on 2026-12-03), so the margin is thin.
 - The read-only result route is public, because the agent has no login.
 
 ## Path to production
@@ -235,6 +237,7 @@ Finding-level detail, including what was fixed and what is still open, is in [do
 | A recorded paid run of four orders, with the decisions and who paid what | [trajectory/judge-demo-2026-11-17.txt](trajectory/judge-demo-2026-11-17.txt) | Read it, or rerun with `--pay` |
 | The end-to-end run against testnet, including the attacks it refuses | [trajectory/x402/e2e-2026-11-17T13-50-45-895Z.log](trajectory/x402/e2e-2026-11-17T13-50-45-895Z.log) | Rerun [scripts/x402-e2e.ts](scripts/x402-e2e.ts) |
 | Every registry request and response from the registration | [trajectory/registry/transcript.jsonl](trajectory/registry/transcript.jsonl) | Read it |
+| The first real shadow check: a delivered Arc order, asked about 14 seconds later, paid in CCD and left to the timer | [trajectory/shadow-first-check-2026-12-03.txt](trajectory/shadow-first-check-2026-12-03.txt) | The payment is in `trajectory/evidence.json`; `node scripts/verify-evidence.ts` checks it |
 | A local gate paying the public validator for three real orders, a free repeat, and two refused unauthorised calls | [trajectory/gate-live-2026-11-30.txt](trajectory/gate-live-2026-11-30.txt) | The three payments are in `trajectory/evidence.json`; `node scripts/verify-evidence.ts` checks them |
 | What was done in each working session, including the mistakes | [trajectory/](trajectory/) (`run-01.md` onward) | Read it |
 

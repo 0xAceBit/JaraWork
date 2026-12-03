@@ -1,0 +1,33 @@
+First real shadow check: live agent -> gate -> validator (2026-12-03)
+=====================================================================
+Setup: the live app has PROOF_GATE_MODE=shadow; the validator service has the gate open (an unauthorised call returns 401).
+A worker delivered a real order on Arc mainnet with a tracking-number proof. Nothing else was done by hand.
+
+The order (read from the mainnet contract)
+  order key      0xc715218b9fed9ef737c0f3b57b36b0a92987be172c387529ed9d714ffd04a420
+  amount         0.05 USDC (escrow stays in USDC on Arc)
+  delivered at   2026-12-03T08:30:58Z
+  proof stored   {"type":"tracking","value":"1Z999AA10123456784","carrier":"UPS","note":""}
+  normal release 2026-12-04T08:30:58Z (the 24-hour timer; shadow mode must not change it)
+
+What happened next (GET https://jarawork.online/api/proof-check/<order key>)
+  gate asked     2026-12-03T08:31:12Z, 14 seconds after delivery
+  recorded       2026-12-03T08:31:21Z
+  outcome        DEFER_TO_TIMER, code SIMULATED_EVIDENCE
+  reason         The pass rests on simulated lookups, which cannot release funds outside demo mode.
+  kind           tracking, simulated: true
+  evidenceHash   84d7a732979566bdeb989d3b94d733e8d9ba2ca7b077117ef569a011692af15c
+                 (the same hash as every earlier check of this same proof: the hash is deterministic)
+  paid           true
+  paymentTx      da7568586624573b34d6b9d9254c62d35f58b14ec56cd6fcd5226b73f2e2a276
+
+The payment, checked on the Concordium chain (node scripts/verify-evidence.ts)
+  transfer, finalized, from the payer to the registry's wallet, 7500000 microCCD
+  fee: 5845655 microCCD paid by the sponsor, buyer fee 0
+  the validator's price (7.5 CCD) is now only 1.65 CCD above the sponsor's fee
+
+The agent's recent-actions log stays empty: shadow results are deliberately not written to the public log.
+
+Pending checks (to be appended, not assumed)
+  - the payer account was at nonce 38 with 19724 CCD before the live app was redeployed; a second payment would raise the nonce
+  - the order should be released by the normal timer at about 2026-12-04T08:30:58Z, exactly as without shadow mode
