@@ -35,5 +35,7 @@ After the live app was redeployed (2026-12-03T08:36Z): asking again did not pay 
     paymentTx  da75685866...e2f2a276 (unchanged)
   The payer account was still at nonce 38 with 19724 CCD, so no second payment was made.
 
-Still pending
-  - the order should be released by the normal timer at about 2026-12-04T08:30:58Z, exactly as without shadow mode
+What this order does NOT show
+  The test order was released by hand before its 24-hour timer was due: it was Completed at 2026-12-03T08:56Z, the timer would have fired at
+  2026-12-04T08:30:58Z, and the agent's own log has no automatic release. So this order cannot show that shadow mode leaves the timer alone.
+  That check is still open and needs another small order, left to the timer.
