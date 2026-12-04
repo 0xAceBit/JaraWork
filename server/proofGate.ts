@@ -97,7 +97,8 @@ export interface ProofGate {
   /** `notBefore` is when the order was claimed (ISO). The gate uses it to rule out a parcel delivered before the order existed. */
   schedule(orderKey: string, proof: string, notBefore?: string): void
   get(orderKey: string): ProofCheckRecord | undefined
-  snapshot(): { mode: 'off' | 'shadow'; active: boolean; recorded: number; pending: number }
+  /** `waiting` is orders the validator could not answer finally yet (for example the parcel is not delivered), still being retried. */
+  snapshot(): { mode: 'off' | 'shadow'; active: boolean; recorded: number; pending: number; waiting: number }
 }
 
 export function createProofGate(options: ProofGateOptions): ProofGate {
@@ -106,7 +107,9 @@ export function createProofGate(options: ProofGateOptions): ProofGate {
   const now = options.now ?? ((): number => Date.now())
   const timeoutMs = options.timeoutMs ?? 120_000
   const maxRecords = options.maxRecords ?? 1000
-  const backoff = options.backoffMs ?? [5 * 60_000, 20 * 60_000, 60 * 60_000]
+  // An inconclusive answer costs nothing, and a parcel can take a day or more to arrive, so the retries are spread over the 24 hours
+  // before the normal release timer: 5 min, 20 min, 1 h, 3 h, 6 h, 12 h. That is at most seven asks per order.
+  const backoff = options.backoffMs ?? [5 * 60_000, 20 * 60_000, 60 * 60_000, 3 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000]
   const log = options.log ?? ((): void => undefined)
 
   const records = new Map<string, ProofCheckRecord>()
@@ -182,6 +185,10 @@ export function createProofGate(options: ProofGateOptions): ProofGate {
       }
     },
     get: (orderKey) => records.get(orderKey.toLowerCase()),
-    snapshot: () => ({ mode: options.mode, active, recorded: records.size, pending: inFlight.size }),
+    snapshot: () => {
+      let waiting = 0
+      for (const [key, entry] of attempts) if (!records.has(key) && entry.count <= backoff.length) waiting += 1
+      return { mode: options.mode, active, recorded: records.size, pending: inFlight.size, waiting }
+    },
   }
 }

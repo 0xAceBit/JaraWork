@@ -275,3 +275,52 @@ void describe('the claim time, and a finding made without paying', () => {
     assert.equal(h.gate.get(KEY), undefined)
   })
 })
+
+void describe('orders the validator cannot answer finally yet', () => {
+  const notYet = (): Response => reply(200, answer({ outcome: 'DEFER_TO_TIMER', code: 'NOT_CONFIRMED', reason: 'The carrier reports the parcel is not delivered yet.', paid: false, paymentTx: undefined, evidenceHash: undefined, simulated: false }))
+
+  void it('keeps asking across the 24 hours before the timer: after 5 min, 20 min, 1 h, 3 h, 6 h and 12 h, and then stops', async () => {
+    const h = harness(() => notYet(), { backoffMs: undefined })
+    const minute = 60_000
+    const waits = [5 * minute, 20 * minute, 60 * minute, 180 * minute, 360 * minute, 720 * minute]
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 1)
+    for (const [i, wait] of waits.entries()) {
+      h.clock.t += wait - 1000
+      h.gate.schedule(KEY, PROOF)
+      await settle()
+      assert.equal(h.calls.length, i + 1, `too early after ${wait / minute} minutes`)
+      h.clock.t += 1000
+      h.gate.schedule(KEY, PROOF)
+      await settle()
+      assert.equal(h.calls.length, i + 2, `asked again after ${wait / minute} minutes`)
+    }
+    h.clock.t += 1000 * 3600 * 100
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.calls.length, 7, 'seven asks at most, then it leaves the order to the timer')
+  })
+
+  void it('counts the order as awaiting a result while it is being retried, and not once it has an answer or has been given up on', async () => {
+    let n = 0
+    const h = harness(() => (++n < 3 ? notYet() : reply(200, answer())), { backoffMs: [10_000, 20_000] })
+    assert.equal(h.gate.snapshot().waiting, 0)
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.deepEqual({ recorded: h.gate.snapshot().recorded, waiting: h.gate.snapshot().waiting }, { recorded: 0, waiting: 1 })
+    h.clock.t += 10_000
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.equal(h.gate.snapshot().waiting, 1)
+    h.clock.t += 20_000
+    h.gate.schedule(KEY, PROOF)
+    await settle()
+    assert.deepEqual({ recorded: h.gate.snapshot().recorded, waiting: h.gate.snapshot().waiting }, { recorded: 1, waiting: 0 })
+
+    const g = harness(() => notYet(), { backoffMs: [10_000] })
+    g.gate.schedule(KEY, PROOF); await settle()
+    g.clock.t += 10_000; g.gate.schedule(KEY, PROOF); await settle()
+    assert.equal(g.gate.snapshot().waiting, 0, 'given up on: left to the timer')
+  })
+})

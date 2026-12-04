@@ -249,6 +249,7 @@ Scripts only:
 
 **Honest limits.**
 
+- An order whose parcel is not delivered yet gets no paid check. The validator answers "not delivered yet" and does not charge for that. The agent asks again after 5 minutes, 20 minutes, 1, 3, 6 and 12 hours (seven asks at most, all free), and then leaves the order to the normal timer. A parcel that never shows as delivered, such as UPS's example number, is never paid for.
 - Carrier delivery status is live only when `TRACKING_API_KEY` is set on the validator service, and simulated otherwise. Shadow mode never releases early either way.
 - The gate's memory of paid answers and the agent's recorded checks are lost on a restart. After a restart the gate may pay for the same order once more, which costs test CCD only.
 - The gate pays from a testnet account. The CCD price of a check (7.5) now sits close to the sponsor's fee (about 5.8 on 2026-12-03), so the margin is thin.

@@ -124,3 +124,14 @@ void describe('ago', () => {
     assert.equal(ago(-5000), 'just now')
   })
 })
+
+void describe('orders awaiting a result', () => {
+  void it('says how many, in plain words, only when there are some', () => {
+    const waiting = describeSignal(ok({ proofGate: { mode: 'shadow', active: true, recorded: 0, pending: 0, waiting: 2 } }), NOW)
+    assert.match(waiting?.detail ?? '', /0 checked \u00b7 2 awaiting a result/)
+    assert.match(waiting?.title ?? '', /not delivered/)
+    for (const w of [0, undefined, -3, 'x', null]) {
+      assert.doesNotMatch(describeSignal(ok({ proofGate: { mode: 'shadow', active: true, recorded: 1, waiting: w } }), NOW)?.detail ?? '', /awaiting/, String(w))
+    }
+  })
+})

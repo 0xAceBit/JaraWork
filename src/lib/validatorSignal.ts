@@ -81,14 +81,21 @@ export function describeSignal(state: SignalState, nowMs: number): Signal | null
   const waiting = `Watching ${plural(count(watch.delivered), 'delivered order', 'delivered orders')}`
   const scanned = `scanned ${ago(nowMs - lastScan)}`
   if (gate.active === true && gate.mode === 'shadow') {
-    const detail = [waiting, `${count(gate.recorded)} checked`, tracking.enabled === true ? 'live tracking on' : null, scanned].filter((p) => p !== null).join(' \u00b7 ')
+    const awaiting = count(gate.waiting)
+    const detail = [
+      waiting,
+      `${count(gate.recorded)} checked`,
+      awaiting > 0 ? `${awaiting} awaiting a result` : null,
+      tracking.enabled === true ? 'live tracking on' : null,
+      scanned,
+    ].filter((p) => p !== null).join(' \u00b7 ')
     return {
       tone: 'live',
       label: 'Validator active',
       detail,
       title:
         `The agent scans the orders about every ${Math.round(pollMs / 1000)} seconds, asks the proof validator about each delivered order and records the answer. ` +
-        'Advisory only: it never changes when or whether anyone is paid. The count of checks is since the agent last restarted.',
+        'Advisory only: it never changes when or whether anyone is paid. "Awaiting a result" means the validator could not give a final answer yet, for example because the parcel is not delivered, and the agent asks again later at no cost. Counts are since the agent last restarted.',
       pulse: true,
     }
   }
