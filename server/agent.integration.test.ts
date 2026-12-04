@@ -52,7 +52,7 @@ function fakeChain(chainId: number): ReturnType<typeof listen> {
       { name: 'amount', type: 'uint256' }, { name: 'buyer', type: 'address' }, { name: 'worker', type: 'address' }, { name: 'status', type: 'uint8' },
       { name: 'createdAt', type: 'uint256' }, { name: 'claimedAt', type: 'uint256' }, { name: 'completedAt', type: 'uint256' }, { name: 'deliveryProof', type: 'string' },
     ] }],
-    [{ orderId: 'T-1', title: 't', description: 'd', sourceMarketplace: 'manual', amount: 200000n, buyer: `0x${'11'.repeat(20)}` as `0x${string}`, worker: `0x${'22'.repeat(20)}` as `0x${string}`, status: 2, createdAt: BigInt(now - 400000), claimedAt: BigInt(now - 300000), completedAt: BigInt(now - 259200), deliveryProof: PROOF }],
+    [{ orderId: 'T-1', title: 't', description: 'd', sourceMarketplace: 'manual', amount: 200000n, buyer: `0x${'11'.repeat(20)}`, worker: `0x${'22'.repeat(20)}`, status: 2, createdAt: BigInt(now - 400000), claimedAt: BigInt(now - 300000), completedAt: BigInt(now - 259200), deliveryProof: PROOF }],
   )
   return listen((_req, raw) => {
     const { method, params, id } = JSON.parse(raw) as { method: string; params: unknown[]; id: number }
@@ -128,6 +128,11 @@ void describe('the real agent against a fake chain', () => {
       const status = await statusOf(run)
       assert.deepEqual(status.chain, { expectedChainId: 5042, verified: true })
       assert.equal((status.proofGate as { recorded: number }).recorded, 1)
+      // What the agent reports it is watching: it scanned the chain just now and found the one delivered order.
+      const watch = status.watch as { lastScanAt: number | null; delivered: number; open: number }
+      assert.equal(watch.delivered, 1)
+      assert.equal(watch.open, 0)
+      assert.ok(typeof watch.lastScanAt === 'number' && Math.abs(Date.now() - watch.lastScanAt) < 60_000, 'the scan time is recent')
 
       // The normal path is untouched: the order is 3 days old, so the agent tries to release it. It cannot (the test has
       // no Circle keys), which is the point: the attempt is made exactly as before, whatever the gate said.
@@ -172,6 +177,8 @@ void describe('the real agent against a fake chain', () => {
       assert.deepEqual(JSON.parse(asked[0]?.body ?? '{}'), { number: '1Z999AA10123456784', carrier: 'UPS' }, 'the number is the one on the order, not one the browser sent')
       assert.equal((await getJson(`${url}/${KEY}`)).status, 200)
       assert.equal(gate.requests.filter((r) => !r.body.includes('orderKey')).length, 1, 'the second ask was served from memory')
+      const live = (await statusOf(run)).liveTracking as { enabled: boolean; served: number }
+      assert.deepEqual({ enabled: live.enabled, served: live.served }, { enabled: true, served: 2 }, 'both answered lookups are counted')
       assert.ok(!JSON.stringify(first.body).includes(SECRET) && !run.log().includes(SECRET))
     } finally {
       run.stop(); chain.server.close(); gate.server.close()

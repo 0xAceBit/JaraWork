@@ -1,6 +1,7 @@
 import { Link2, Hash, Package, FileText, CheckCircle } from 'lucide-react'
 import { LiveTracking } from './LiveTracking'
-import { ipfsCid, ipfsGatewayUrl, parseDeliveryProof, safeLinkHref, trackingUrl, type ProofType } from '../lib/proof'
+import { VALIDATOR_URL } from '../lib/validatorUrl'
+import { ipfsCid, ipfsGatewayUrl, parseDeliveryProof, safeLinkHref, trackerPageUrl, trackingUrl, type ProofType } from '../lib/proof'
 
 const PROOF_ICONS: Record<ProofType, React.ReactNode> = {
   tracking: <Package size={11} />,
@@ -111,9 +112,10 @@ export function ProofBadge({ raw, orderKey }: { raw: string; orderKey?: string }
 
   // Tracking + text
   const trackHref = proof.type === 'tracking' ? trackingUrl(proof.carrier, proof.value) : null
+  const trackerHref = proof.type === 'tracking' ? trackerPageUrl(VALIDATOR_URL, proof.carrier, proof.value) : null
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-start gap-1.5">
+      <div className="flex flex-wrap items-start gap-x-1.5 gap-y-0.5">
         <CheckCircle size={11} style={{ color: 'var(--success)', flexShrink: 0, marginTop: 1 }} />
         <span className="font-semibold shrink-0" style={{ color: 'var(--success)' }}>{label}:</span>
         <span className="mono truncate" style={{ color: 'var(--ink-2)' }}>
@@ -129,6 +131,18 @@ export function ProofBadge({ raw, orderKey }: { raw: string; orderKey?: string }
             onClick={e => e.stopPropagation()}
           >
             Carrier site
+          </a>
+        )}
+        {trackerHref && (
+          <a
+            href={trackerHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 underline"
+            style={{ color: 'var(--accent)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            JaraWork tracker
           </a>
         )}
       </div>

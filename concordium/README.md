@@ -172,6 +172,7 @@ Scripts only:
 
 - On this service's page: a "Track a shipment" card. Free and public.
 - On jarawork.online: a "Live status" button on any order whose delivery proof is a tracking number. It asks only when pressed ([src/components/LiveTracking.tsx](../src/components/LiveTracking.tsx)).
+- By link: opening this page as `/?number=1Z999AA10123456784&carrier=UPS` fills in the card and runs the lookup. The number is held to the same rules as typed input, and only UPS, FedEx and USPS are accepted as a carrier. The live app uses this for its "JaraWork tracker" link.
 - In every paid verdict: the carrier check uses the same lookup, and the verdict says `simulated: false` when the answer was live.
 
 **How a lookup works.** The client ([src/tracking/seventeenTrack.ts](src/tracking/seventeenTrack.ts)) asks 17TRACK about the number. If it does not know it yet, the number is registered once, which uses one unit of the free allowance, and asked again. Results usually appear within seconds and sometimes take minutes, so "no carrier record yet" is a normal answer for a new parcel. The page then re-checks a few times.

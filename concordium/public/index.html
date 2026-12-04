@@ -74,7 +74,7 @@
       <div><b>JaraWork</b><span>Proof Validator</span></div>
     </div>
 
-    <span class="pill">Concordium testnet</span><span class="pill">Hackathon demo</span>
+    <span class="pill">Concordium testnet</span>
     <h1 style="margin-top:14px">Delivery proof checks for <em>escrow orders</em></h1>
     <p class="lead">This service checks the proof a worker submits for a JaraWork order (a tracking number, a link or an IPFS hash) and answers pass or fail with a short reason.</p>
 
@@ -147,7 +147,7 @@
     </section>
 
     <footer>
-      Testnet only. This is a work-in-progress demo, not a production service. Operated by Ace Corporation.
+      Testnet only. Operated by Ace Corporation.
       The main JaraWork app lives at <a href="https://jarawork.online">jarawork.online</a>.
     </footer>
   </main>
@@ -282,6 +282,15 @@
       document.getElementById('t-go').addEventListener('click', function () { void run(0); });
       numberEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') void run(0); });
       document.getElementById('t-demo').addEventListener('click', function (e) { e.preventDefault(); numberEl.value = '1Z999AA10123456784'; carrierEl.value = 'UPS'; void run(0); });
+      // A link such as /?number=1Z999AA10123456784&carrier=UPS opens with the card filled in and the lookup already running.
+      // The number is held to the same rules as typed input, and the carrier must be one of the choices in the list.
+      var params = new URLSearchParams(window.location.search);
+      var linked = (params.get('number') || '').replace(/[\s-]/g, '');
+      if (/^[A-Za-z0-9]{6,40}$/.test(linked)) {
+        numberEl.value = linked;
+        carrierEl.value = ['UPS', 'FedEx', 'USPS'].indexOf(params.get('carrier') || '') >= 0 ? params.get('carrier') : '';
+        void run(0);
+      }
     })();
   </script>
 </body>

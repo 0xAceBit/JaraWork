@@ -16,7 +16,7 @@
     "agent": "bun run server/agent.ts",
     "build": "vite build",
     "start": "bun run server/agent.ts",
-    "test": "node --test src/lib/proof.test.ts src/lib/proofCheck.test.ts src/lib/trackingView.test.ts server/orderTracking.test.ts server/proofGate.test.ts server/rpc.test.ts server/agent.integration.test.ts && bun test src/components/ProofBadge.test.tsx src/components/LiveTracking.test.tsx"
+    "test": "node --test src/lib/proof.test.ts src/lib/proofCheck.test.ts src/lib/trackingView.test.ts src/lib/validatorSignal.test.ts server/orderTracking.test.ts server/proofGate.test.ts server/rpc.test.ts server/agent.integration.test.ts && bun test src/components/ProofBadge.test.tsx src/components/LiveTracking.test.tsx src/components/ValidatorSignal.test.tsx"
   },
   "dependencies": {
     "@circle-fin/adapter-viem-v2": "^1.18.0",

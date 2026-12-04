@@ -109,6 +109,26 @@ export function trackingUrl(carrier: string | undefined, value: string): string 
   return null
 }
 
+/**
+ * A link that opens JaraWork's own tracker page (the validator's "Track a shipment" card) on this parcel, already looked up.
+ * `base` is the validator's address. Anything that is not a plain https origin, or a number that is not clean, gives no link.
+ */
+export function trackerPageUrl(base: string, carrier: string | undefined, value: string): string | null {
+  const n = normalizeTracking(value)
+  if (!/^[A-Z0-9]{6,40}$/.test(n)) return null
+  let origin: string
+  try {
+    const u = new URL(base)
+    if (u.protocol !== 'https:' || u.username !== '' || u.password !== '' || u.pathname !== '/' || u.search !== '' || u.hash !== '') return null
+    origin = u.origin
+  } catch {
+    return null
+  }
+  const query = new URLSearchParams({ number: n })
+  if (carrier === 'UPS' || carrier === 'FedEx' || carrier === 'USPS') query.set('carrier', carrier)
+  return `${origin}/?${query.toString()}#track-card`
+}
+
 // ─── Validation used by the worker form ──────────────────────────────────────
 // These follow the proof validator's own rules (concordium/src/validator), so a proof the form accepts is
 // not one the validator rejects for its format. "Other" stays permissive because local carriers use formats

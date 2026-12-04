@@ -29,7 +29,7 @@ const flat = (n: FakeEl | { text: string }): string => ('text' in n ? n.text : [
 
 interface Reply { status?: number; body?: unknown; throws?: boolean }
 
-function run(replies: Reply[]) {
+function run(replies: Reply[], search = '') {
   const els: Record<string, FakeEl> = {}
   for (const id of ['t-out', 't-number', 't-carrier', 't-go', 't-demo']) els[id] = new FakeEl('x')
   const created: FakeEl[] = []
@@ -49,7 +49,8 @@ function run(replies: Reply[]) {
     },
     setTimeout: (fn: () => void) => { timers.push(fn); return timers.length },
     clearTimeout: () => undefined,
-    encodeURIComponent, Date, Array, String, isNaN,
+    window: { location: { search } },
+    URLSearchParams, encodeURIComponent, Date, Array, String, isNaN,
   }
   vm.runInNewContext(script, sandbox)
   const settle = () => new Promise<void>((r) => setImmediate(r))
@@ -160,5 +161,46 @@ void describe('the Track a shipment card', () => {
     ;(h.els['t-number']).fire('keydown', { key: 'Enter' })
     await h.settle(); await h.settle()
     assert.equal(h.urls.length, 2)
+  })
+})
+
+void describe('opening the page from a link', () => {
+  void it('fills in the card and runs the lookup for a valid number and carrier', async () => {
+    const h = run([{ body: info() }], '?number=1Z999AA10123456784&carrier=UPS')
+    await h.settle(); await h.settle()
+    assert.equal(h.els['t-number'].value, '1Z999AA10123456784')
+    assert.equal(h.els['t-carrier'].value, 'UPS')
+    assert.deepEqual(h.urls, ['/track?number=1Z999AA10123456784&carrier=UPS'])
+    assert.match(h.out(), /Delivered/)
+  })
+
+  void it('ignores a carrier that is not one of the choices, and still looks the number up', async () => {
+    const h = run([{ body: info() }], '?number=RR123456789CN&carrier=%3Cscript%3E')
+    await h.settle(); await h.settle()
+    assert.equal(h.els['t-carrier'].value, '')
+    assert.deepEqual(h.urls, ['/track?number=RR123456789CN&carrier='])
+  })
+
+  void it('does nothing for a missing, too short or hostile number', async () => {
+    for (const search of ['', '?number=', '?number=abc', '?number=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E', `?number=${'A'.repeat(41)}`, '?carrier=UPS']) {
+      const h = run([{ body: info() }], search)
+      await h.settle()
+      assert.deepEqual(h.urls, [], search)
+      assert.equal(h.els['t-number'].value, '', search)
+    }
+  })
+
+  void it('strips spaces and dashes from a pasted number, like typed input', async () => {
+    const h = run([{ body: info() }], '?number=1Z%20999-AA1')
+    await h.settle()
+    assert.deepEqual(h.urls, ['/track?number=1Z999AA1&carrier='])
+  })
+})
+
+void describe('the page wording', () => {
+  void it('carries no demo or work-in-progress wording', () => {
+    assert.doesNotMatch(page, /Hackathon demo/i)
+    assert.doesNotMatch(page, /work-in-progress/i)
+    assert.match(page, /Testnet only\. Operated by Ace Corporation\./)
   })
 })

@@ -142,3 +142,30 @@ void describe('order tracking in the agent', () => {
     assert.equal((await h.tracking.get(KEY3)).status, 200)
   })
 })
+
+void describe('the activity signal', () => {
+  void it('counts answered lookups and remembers when the last one was, and counts nothing else', async () => {
+    const h = harness()
+    assert.deepEqual(h.tracking.snapshot(), { enabled: true, served: 0, lastAt: null })
+    await h.tracking.get('not-a-key')
+    await h.tracking.get(`0x${'00'.repeat(32)}`)
+    assert.equal(h.tracking.snapshot().served, 1, 'only the answered lookup counts')
+    h.advance(1000)
+    await h.tracking.get(KEY)
+    const after = h.tracking.snapshot()
+    assert.equal(after.served, 2, 'a lookup served from memory still counts as served')
+    assert.equal(after.lastAt, 1_001_000)
+  })
+
+  void it('reports itself as off when the validator service is not configured, and never counts', async () => {
+    const h = harness({ url: '' })
+    await h.tracking.get(KEY)
+    assert.deepEqual(h.tracking.snapshot(), { enabled: false, served: 0, lastAt: null })
+  })
+
+  void it('does not count a failed lookup', async () => {
+    const h = harness({ gate: { status: 500 } })
+    assert.equal((await h.tracking.get(KEY)).status, 502)
+    assert.equal(h.tracking.snapshot().served, 0)
+  })
+})

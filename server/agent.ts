@@ -57,6 +57,9 @@ const proofGate = createProofGate({
 
 // Live shipment status for an order (read-only). It uses the same validator service and secret as the proof gate, and only
 // ever asks about the tracking number on a real order, so strangers cannot spend the free tracking allowance through it.
+// What the agent last saw when it scanned the orders. Shown to visitors as a "the agent is watching" signal; nothing decides on it.
+const watch = { deliveredScanAt: null as number | null, delivered: 0, openScanAt: null as number | null, open: 0 }
+
 const orderTracking = createOrderTracking({
   url: (process.env.PROOF_GATE_URL ?? '').trim().replace(/\/+$/, ''),
   secret: process.env.PROOF_GATE_SECRET ?? '',
@@ -607,7 +610,9 @@ async function processAutoRelease() {
   if (!CONTRACT_ADDRESS) return
   if (!(await ensureChain())) return
   const now = BigInt(Math.floor(Date.now() / 1000))
-  const keys = await readOrderKeys('getDeliveredOrders()').catch(() => [] as string[])
+  let readFailed = false
+  const keys = await readOrderKeys('getDeliveredOrders()').catch(() => { readFailed = true; return [] as string[] })
+  if (!readFailed) { watch.delivered = keys.length; watch.deliveredScanAt = Date.now() }
 
   for (const key of keys) {
     const o = await readOrderFields(key).catch(() => null)
@@ -632,7 +637,9 @@ async function processAutoRefund() {
   if (!CONTRACT_ADDRESS) return
   if (!(await ensureChain())) return
   const now = BigInt(Math.floor(Date.now() / 1000))
-  const keys = await readOrderKeys('getOpenOrders()').catch(() => [] as string[])
+  let readFailed = false
+  const keys = await readOrderKeys('getOpenOrders()').catch(() => { readFailed = true; return [] as string[] })
+  if (!readFailed) { watch.open = keys.length; watch.openScanAt = Date.now() }
 
   for (const key of keys) {
     const o = await readOrderFields(key).catch(() => null)
@@ -792,6 +799,8 @@ Bun.serve({
           lastAttemptAt: e.lastAttemptAt,
         })),
         proofGate: proofGate.snapshot(),
+        watch: { lastScanAt: Math.max(watch.deliveredScanAt ?? 0, watch.openScanAt ?? 0) || null, delivered: watch.delivered, open: watch.open },
+        liveTracking: orderTracking.snapshot(),
         chain: { expectedChainId: expectedChainId(BLOCKCHAIN), verified: chainVerified },
         actions: actionLog.slice(0, 30),
       })

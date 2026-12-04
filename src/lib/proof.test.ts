@@ -11,6 +11,7 @@ import {
   parseDeliveryProof,
   safeLinkHref,
   serializeProof,
+  trackerPageUrl,
   trackingUrl,
   validateIpfs,
   validateLink,
@@ -131,5 +132,33 @@ void describe('the on-chain size limit', () => {
     assert.match(longNote.hint, /Too long to store/)
     const longLink = validateProof({ type: 'url', value: `https://example.com/${'a'.repeat(600)}` })
     assert.equal(longLink.valid, false)
+  })
+})
+
+void describe('trackerPageUrl: the link to JaraWork\'s own tracker', () => {
+  const BASE = 'https://validator.example'
+
+  void it('opens the tracker on the parcel, with the carrier when it is one the page offers', () => {
+    assert.equal(trackerPageUrl(BASE, 'UPS', '1Z 999AA1 0123456784'), 'https://validator.example/?number=1Z999AA10123456784&carrier=UPS#track-card')
+    assert.equal(trackerPageUrl(`${BASE}/`, 'FedEx', '123456789012'), 'https://validator.example/?number=123456789012&carrier=FedEx#track-card')
+    assert.equal(trackerPageUrl(BASE, 'USPS', '9400111899223197428490'), 'https://validator.example/?number=9400111899223197428490&carrier=USPS#track-card')
+  })
+
+  void it('leaves the carrier out for any other carrier and lets the tracker detect it', () => {
+    for (const carrier of ['DHL', 'Other', '', undefined, '<script>']) {
+      assert.equal(trackerPageUrl(BASE, carrier, 'RR123456789CN'), 'https://validator.example/?number=RR123456789CN#track-card')
+    }
+  })
+
+  void it('gives no link for a number that is not a clean tracking number', () => {
+    for (const value of ['', 'abc', '<img src=x onerror=alert(1)>', 'javascript:alert(1)', 'A'.repeat(41), '1Z999 AA1/../x']) {
+      assert.equal(trackerPageUrl(BASE, 'UPS', value), null, value)
+    }
+  })
+
+  void it('gives no link unless the base is a plain https address', () => {
+    for (const base of ['', 'not a url', 'http://validator.example', 'javascript:alert(1)', 'https://user:pw@validator.example', 'https://validator.example/path', 'https://validator.example/?x=1', 'https://validator.example/#frag', 'data:text/html,hi']) {
+      assert.equal(trackerPageUrl(base, 'UPS', '1Z999AA10123456784'), null, base)
+    }
   })
 })

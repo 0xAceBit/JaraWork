@@ -32,6 +32,8 @@ export interface TrackingReply {
 export interface OrderTracking {
   enabled: boolean
   get(orderKey: string): Promise<TrackingReply>
+  /** How many lookups have been answered, and when the last one was (ms). Shown as a signal; nothing depends on it. */
+  snapshot(): { enabled: boolean; served: number; lastAt: number | null }
 }
 
 export function createOrderTracking(options: OrderTrackingOptions): OrderTracking {
@@ -90,9 +92,9 @@ export function createOrderTracking(options: OrderTrackingOptions): OrderTrackin
     }
   }
 
-  return {
-    enabled,
-    async get(orderKey: string): Promise<TrackingReply> {
+  let served = 0
+  let lastAt: number | null = null
+  async function answer(orderKey: string): Promise<TrackingReply> {
       if (!enabled) return fail(404, 'Live tracking is not switched on.')
       if (!ORDER_KEY.test(orderKey)) return fail(400, 'Invalid order key.')
       const key = orderKey.toLowerCase()
@@ -106,6 +108,15 @@ export function createOrderTracking(options: OrderTrackingOptions): OrderTrackin
       const job = lookup(key).finally(() => { running.delete(key) })
       running.set(key, job)
       return job
+  }
+
+  return {
+    enabled,
+    async get(orderKey: string): Promise<TrackingReply> {
+      const reply = await answer(orderKey)
+      if (reply.status === 200) { served += 1; lastAt = now() }
+      return reply
     },
+    snapshot: () => ({ enabled, served, lastAt }),
   }
 }
