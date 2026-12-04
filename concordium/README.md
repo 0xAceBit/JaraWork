@@ -2,8 +2,6 @@
 
 An agent that checks the delivery proof a worker submits for an escrow order and answers pass or fail, with a short reason and a hash of the evidence it examined. It is paid per call over x402 in testnet CCD. It is registered in Concordium's Agent Registry with a valid badge, and a Node "buyer" verifies it from the registry before paying it. It is a module for the Concordium Trusted Agents hackathon and it runs on testnet only. It can be connected to the live JaraWork agent in **shadow mode**: the agent asks for a second opinion on each delivered order and records the answer, and **nothing about when or whether anyone is paid changes**. That connection is off by default (see "Connecting it to the live JaraWork agent"). The escrow itself stays in USDC on Arc.
 
-Built with [Arc Studio](https://studio.arc.io)
-
 Every statement here points at the file that implements it, a test, or a recorded log. A statement without one is not made. `npm test` fails if this README names a file, route, tool or setting that does not exist ([test/docs.test.ts](test/docs.test.ts)).
 
 ## Try it in 3 minutes, no account needed

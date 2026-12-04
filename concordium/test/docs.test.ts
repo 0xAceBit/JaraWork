@@ -139,12 +139,11 @@ void describe('docs: the numbers and the evidence', () => {
     for (const m of recorded.matchAll(/payment tx: ([0-9a-f]{64})/g)) assert.ok(hashes.includes(m[1] ?? ''), `recorded payment ${m[1]} is missing from the evidence`)
   })
 
-  void it('the style rules hold: Node only, no em dashes, the Arc Studio line is present', () => {
+  void it('the style rules hold: Node only, no em dashes', () => {
     for (const doc of DOCS) {
       const text = read(doc)
       assert.ok(!text.includes('\u2014'), `${doc} contains an em dash`)
       assert.ok(!/\bBun\b/.test(text), `${doc} mentions another runtime`)
     }
-    assert.ok(read('README.md').includes('Built with [Arc Studio](https://studio.arc.io)'))
   })
 })
